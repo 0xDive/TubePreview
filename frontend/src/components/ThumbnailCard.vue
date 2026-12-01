@@ -7,7 +7,8 @@ const props = defineProps<{ group: Group; selected: boolean }>()
 const emit = defineEmits<{ select: [sha: string]; copy: [value: string] }>()
 const locales = computed(() => [...new Set(props.group.observations.map(p => p.observedLocale).filter(Boolean))])
 const variants = computed(() => [...new Set(props.group.observations.map(p => p.variant).filter(Boolean))])
-const ext = computed(() => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' })[props.group.asset.mime] ?? 'img')
+const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+const ext = computed(() => extensions[props.group.asset.mime] ?? 'img')
 </script>
 
 <template>

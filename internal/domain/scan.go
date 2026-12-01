@@ -86,4 +86,5 @@ type Metadata struct {
 	Duration string `json:"duration,omitempty"`
 	Tags []string `json:"tags"`
 	Translations map[string]Translation `json:"translations,omitempty"`
+	ThumbnailURLs []string `json:"thumbnailUrls,omitempty"`
 }

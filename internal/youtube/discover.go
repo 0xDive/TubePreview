@@ -76,10 +76,11 @@ func Variants(id string,deep bool) []Candidate {
 
 func Localized(id string,locales []string,deep bool) []Candidate {
 	var out []Candidate
-	for _,l:=range locales {
-		out=append(out,Candidate{URL:"https://i.ytimg.com/vi_lc/"+id+"/maxresdefault_"+l+".jpg",Provider:"locale-cdn",Locale:l})
-		if deep {out=append(out,Candidate{URL:"https://i.ytimg.com/vi_lc/"+id+"/hq720_"+l+".jpg",Provider:"locale-cdn",Locale:l})}
-	}
+	sizes:=[]string{"maxresdefault"}
+	if deep{sizes=append(sizes,"hq720")}
+	for _,size:=range sizes{for _,l:=range locales{
+		out=append(out,Candidate{URL:"https://i.ytimg.com/vi_lc/"+id+"/"+size+"_"+l+".jpg",Provider:"locale-cdn",Locale:l})
+	}}
 	return out
 }
 
@@ -166,7 +167,9 @@ func ParseSearch(body []byte,id,locale string) ([]domain.Metadata,[]Candidate,er
 						found:=candidates(th,id,"search-card",locale,"")
 						urls=append(urls,found...)
 						if title:=rendererText(n["title"]); title!="" && len(found)>0 {
-							metadata=append(metadata,domain.Metadata{Provider:"search-card",RequestedLocale:locale,Title:title})
+							pair:=make([]string,0,len(found))
+							for _,c:=range found{pair=append(pair,c.URL)}
+							metadata=append(metadata,domain.Metadata{Provider:"search-card",RequestedLocale:locale,Title:title,ThumbnailURLs:pair})
 						}
 					}
 				}
