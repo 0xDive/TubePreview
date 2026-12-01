@@ -38,34 +38,13 @@ jobs:
         env:
           CGO_ENABLED: '1'
           RACE: ${{ inputs.race || false }}
-        run: |
-          test -z "$(gofmt -l cmd internal api)"
-          go mod tidy
-          git diff --exit-code -- go.mod go.sum
-          if [[ "$RACE" == true ]]; then
-            go vet ./...
-            go test -race ./...
-          else
-            go test ./...
-          fi
+        run: make check-go
       - name: Validate OpenAPI and enforce contract coverage
         run: |
           python3 -m venv "$RUNNER_TEMP/openapi"
           "$RUNNER_TEMP/openapi/bin/pip" install --disable-pip-version-check openapi-spec-validator==0.7.2 PyYAML==6.0.2
-          "$RUNNER_TEMP/openapi/bin/openapi-spec-validator" api/openapi/openapi.yaml
-          "$RUNNER_TEMP/openapi/bin/python" scripts/check-openapi.py
+          make check-api PYTHON="$RUNNER_TEMP/openapi/bin/python"
       - name: Frontend checks and generated contract drift
-        working-directory: frontend
-        run: |
-          npm ci --no-audit --no-fund
-          npm run generate:api
-          git diff --exit-code -- src/api.generated.ts
-          git ls-files --error-unmatch src/api.generated.ts
-          npm run typecheck
-          npm run build
+        run: make check-frontend
       - name: Validate deployment configuration
-        run: |
-          bash -n deploy/publish-image.sh
-          bash -n deploy/tests/wud-rollout.sh
-          docker compose --env-file .env.example config --quiet
-          docker compose -f deploy/compose.yaml --env-file .env.example config --quiet
+        run: make deploy-check

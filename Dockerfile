@@ -3,7 +3,9 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
+COPY internal/domain/preview.json /src/internal/domain/preview.json
 COPY api/openapi/openapi.yaml /src/api/openapi/openapi.yaml
+ARG VITE_PUBLIC_ORIGIN=https://tubepreview.godive.dev
 RUN npm run generate:api && npm run typecheck && npm run build
 
 FROM golang:1.26-alpine AS backend

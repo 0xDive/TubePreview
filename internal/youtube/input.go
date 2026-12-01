@@ -60,16 +60,17 @@ func ParseVideoID(input string) (string, error) {
 	return id, nil
 }
 
+func ValidLocale(value string) bool { return localeID.MatchString(value) }
+
 func ValidateLocales(values []string) ([]string, error) {
-	if len(values) > 100 {
-		return nil, errors.New("at most 100 locales per scan")
-	}
 	result := make([]string, 0, len(values))
+	seen := make(map[string]bool, len(values))
 	for _, v := range values {
-		if !localeID.MatchString(v) {
+		if !ValidLocale(v) {
 			return nil, errors.New("invalid locale code")
 		}
-		if !slices.Contains(result, v) {
+		if !seen[v] {
+			seen[v] = true
 			result = append(result, v)
 		}
 	}

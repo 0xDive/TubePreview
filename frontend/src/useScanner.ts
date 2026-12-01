@@ -1,20 +1,21 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { t } from './i18n'
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { api, terminal } from './api'
-import type { Config, Mode, Scan } from './api'
+import type { Scan } from './api'
 
 function message(error: unknown): string {
-  return error instanceof Error ? error.message : 'Неизвестная ошибка'
+  return error instanceof Error ? error.message : t('Неизвестная ошибка')
 }
 
 // This composable owns the page's network lifecycle. The backend owns scan state.
 export function useScanner() {
-  const config = ref<Config | null>(null)
-  const current = ref<Scan | null>(null)
-  const history = ref<Scan[]>([])
+  const current = shallowRef<Scan | null>(null)
   const error = ref('')
   const notice = ref('')
   const submitting = ref(false)
   const active = computed(() => current.value !== null && !terminal(current.value.state))
+  const lifetime = new AbortController()
+  const { signal } = lifetime
   let source: EventSource | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let generation = 0
@@ -27,16 +28,9 @@ export function useScanner() {
     timer = null
   }
 
-  async function refreshHistory() {
-    try { history.value = await api.history() } catch (e) { error.value = message(e) }
-  }
-
   function apply(scan: Scan) {
     current.value = scan
-    if (terminal(scan.state)) {
-      disconnect()
-      void refreshHistory()
-    }
+    if (terminal(scan.state)) disconnect()
   }
 
   function follow(scan: Scan) {
@@ -48,65 +42,76 @@ export function useScanner() {
     async function poll() {
       if (token !== generation) return
       try {
-        const next = await api.get(id)
+        const next = await api.get(id, signal)
         if (token !== generation) return
         apply(next)
         notice.value = ''
-      } catch (e) {
+      } catch {
         if (token !== generation) return
-        notice.value = `Связь потеряна: ${message(e)}. Повторяем подключение.`
+        notice.value = t('Связь потеряна. Повторяем подключение.')
       }
       if (token === generation) timer = setTimeout(() => { void poll() }, 1500)
     }
-    source = api.events(id)
-    source.onmessage = event => {
-      if (token !== generation) return
+    const stream = api.events(id)
+    source = stream
+    function fallback() {
+      if (source !== stream) return
+      stream.close()
+      source = null
+      notice.value = t('Восстанавливаем связь с поиском…')
+      void poll()
+    }
+    stream.onmessage = event => {
+      if (source !== stream) return
       try {
         apply(JSON.parse(event.data) as Scan)
         notice.value = ''
       } catch {
-        notice.value = 'Не удалось прочитать событие; проверяем состояние через REST.'
-        source?.close()
-        source = null
-        void poll()
+        fallback()
       }
     }
-    source.onerror = () => {
-      if (token !== generation) return
-      source?.close()
-      source = null
-      notice.value = 'SSE недоступен; используем периодическую проверку.'
-      void poll()
-    }
+    stream.onerror = fallback
   }
 
-  async function start(input: string, mode: Mode, locales: string[]) {
-    if (submitting.value || active.value) return
+  async function start(input: string, allLanguages: boolean) {
+    if (signal.aborted || !ready.value || submitting.value || active.value) return
     submitting.value = true
     error.value = ''
     notice.value = ''
-    try { follow(await api.start(input, mode, locales)) }
-    catch (e) { error.value = message(e); await refreshHistory() }
+    try {
+      const config = allLanguages ? await api.config(signal) : undefined
+      if (signal.aborted) return
+      if (config && !config.experimental) {
+        throw new Error(t('Расширенный поиск превью отключён на сервере.'))
+      }
+      const scan = await api.start(input, config?.locales, signal)
+      if (!signal.aborted) follow(scan)
+    } catch (e) { if (!signal.aborted) error.value = message(e) }
     finally { submitting.value = false }
   }
 
   async function cancel() {
     if (!current.value || !active.value) return
-    try { await api.cancel(current.value.id) } catch (e) { error.value = message(e) }
+    try { await api.cancel(current.value.id, signal) } catch (e) { if (!signal.aborted) error.value = message(e) }
   }
 
-  async function open(id: string) {
-    try { follow(await api.get(id)) } catch (e) { error.value = message(e) }
-  }
-
+  const ready = ref(false)
   onMounted(async () => {
     try {
-      config.value = await api.config()
-      await refreshHistory()
-      const running = history.value.find(item => !terminal(item.state))
-      if (running) follow(running)
-    } catch (e) { error.value = message(e) }
+      const running = (await api.history(signal)).find(item => !terminal(item.state))
+      if (running && !signal.aborted) {
+        const scan = await api.get(running.id, signal)
+        if (!signal.aborted) follow(scan)
+      }
+    } catch (e) {
+      if (!signal.aborted) error.value = message(e)
+    } finally {
+      if (!signal.aborted) ready.value = true
+    }
   })
-  onUnmounted(disconnect)
-  return { config, current, history, error, notice, active, submitting, start, cancel, open }
+  onUnmounted(() => {
+    lifetime.abort()
+    disconnect()
+  })
+  return { ready, current, error, notice, active, submitting, start, cancel }
 }

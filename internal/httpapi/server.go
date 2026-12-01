@@ -1,12 +1,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -14,10 +14,9 @@ import (
 	"github.com/0xDive/TubePreview/internal/domain"
 	"github.com/0xDive/TubePreview/internal/scan"
 	"github.com/0xDive/TubePreview/internal/store"
-	"github.com/0xDive/TubePreview/internal/youtube"
 )
 
-func New(s *scan.Service, db *store.Store, web http.FileSystem, experimental, hasAPIKey bool) http.Handler {
+func New(s *scan.Service, db *store.Store, web http.FileSystem) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/openapi.yaml", openapi.File("openapi.yaml"))
 	mux.HandleFunc("GET /api/docs", openapi.File("reference.html"))
@@ -31,7 +30,7 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem, experimental, ha
 		write(w, 200, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/v1/config", func(w http.ResponseWriter, r *http.Request) {
-		write(w, 200, map[string]any{"locales": youtube.Locales(), "experimental": experimental, "hasAPIKey": hasAPIKey})
+		write(w, 200, s.Capabilities())
 	})
 	mux.HandleFunc("POST /api/v1/scans", func(w http.ResponseWriter, r *http.Request) {
 		var req domain.Request
@@ -50,10 +49,14 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem, experimental, ha
 			problem(w, 400, err.Error())
 			return
 		}
-		write(w, 202, result)
+		writeScan(w, r, 202, result)
 	})
 	mux.HandleFunc("GET /api/v1/scans", func(w http.ResponseWriter, r *http.Request) {
-		v, e := s.List(r.Context())
+		if displayRequested(r) {
+			write(w, 200, s.ActiveDisplay())
+			return
+		}
+		v, e := s.List(r.Context(), r.URL.Query().Get("compact") == "true")
 		if e != nil {
 			problem(w, 500, "history unavailable")
 			return
@@ -61,12 +64,12 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem, experimental, ha
 		write(w, 200, v)
 	})
 	mux.HandleFunc("GET /api/v1/scans/{id}", func(w http.ResponseWriter, r *http.Request) {
-		v, e := s.Get(r.Context(), r.PathValue("id"))
+		v, e := s.Get(r.Context(), r.PathValue("id"), r.URL.Query().Get("best") == "true")
 		if e != nil {
 			scanError(w, e)
 			return
 		}
-		write(w, 200, v)
+		writeScan(w, r, 200, v)
 	})
 	mux.HandleFunc("POST /api/v1/scans/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
 		if e := s.Cancel(r.PathValue("id")); e != nil {
@@ -77,7 +80,7 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem, experimental, ha
 	})
 	mux.HandleFunc("GET /api/v1/scans/{id}/events", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		v, e := s.Get(r.Context(), id)
+		v, e := s.Get(r.Context(), id, false)
 		if e != nil {
 			scanError(w, e)
 			return
@@ -86,63 +89,64 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem, experimental, ha
 		w.Header().Set("Cache-Control", "no-cache, no-transform")
 		w.Header().Set("X-Accel-Buffering", "no")
 		controller := http.NewResponseController(w)
-		ticker := time.NewTicker(700 * time.Millisecond)
-		defer ticker.Stop()
+		var previous []byte
 		last := time.Time{}
 		for {
 			if !v.UpdatedAt.Equal(last) {
-				b, e := json.Marshal(v)
+				last = v.UpdatedAt
+				var payload any = v
+				if displayRequested(r) {
+					payload = domain.Display(v)
+				}
+				b, e := json.Marshal(payload)
 				if e != nil {
 					return
 				}
-				_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
-				if _, e = fmt.Fprintf(w, "data: %s\n\n", b); e != nil {
-					return
+				if !bytes.Equal(previous, b) {
+					previous = b
+					_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
+					if _, e = fmt.Fprintf(w, "data: %s\n\n", b); e != nil {
+						return
+					}
+					if e = controller.Flush(); e != nil {
+						return
+					}
 				}
-				if e = controller.Flush(); e != nil {
-					return
-				}
-				last = v.UpdatedAt
 			}
 			if v.State.Terminal() {
 				return
 			}
-			select {
-			case <-r.Context().Done():
+			if s.Wait(r.Context(), id, last) != nil {
 				return
-			case <-ticker.C:
 			}
-			v, e = s.Get(r.Context(), id)
+			v, e = s.Get(r.Context(), id, false)
 			if e != nil {
 				return
 			}
 		}
 	})
 	mux.HandleFunc("GET /api/v1/assets/{sha}", func(w http.ResponseWriter, r *http.Request) {
-		p, e := db.AssetPath(r.PathValue("sha"))
-		if e != nil {
-			problem(w, 404, "asset not found")
-			return
-		}
-		f, e := os.Open(p)
+		f, modified, e := db.OpenAsset(r.PathValue("sha"))
 		if e != nil {
 			problem(w, 404, "asset not found")
 			return
 		}
 		defer f.Close()
-		info, e := f.Stat()
-		if e != nil || !info.Mode().IsRegular() {
-			problem(w, 404, "asset not found")
-			return
-		}
 		w.Header().Set("Cache-Control", "private, max-age=86400")
-		http.ServeContent(w, r, "", info.ModTime(), f)
+		http.ServeContent(w, r, "", modified, f)
 	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { problem(w, 404, "endpoint not found") })
 	mux.Handle("/", http.FileServer(web))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/healthz" {
+			w.Header().Add("Vary", "Accept-Language")
+			w.Header().Set("Content-Language", responseLanguage(r.Header.Get("Accept-Language")))
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/studio") || r.URL.Path == "/healthz" {
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+		}
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		// Reject cross-site state-changing browser requests; deployment must additionally enforce authentication.
@@ -160,6 +164,13 @@ func write(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func problem(w http.ResponseWriter, status int, message string) {
+	if w.Header().Get("Content-Language") == "ru" {
+		if translated, ok := russianErrors[message]; ok {
+			message = translated
+		} else {
+			message = "Не удалось выполнить запрос."
+		}
+	}
 	write(w, status, map[string]string{"error": message})
 }
 func scanError(w http.ResponseWriter, e error) {
@@ -168,4 +179,13 @@ func scanError(w http.ResponseWriter, e error) {
 		return
 	}
 	problem(w, 500, "scan unavailable")
+}
+
+func displayRequested(r *http.Request) bool { return r.URL.Query().Get("view") == "display" }
+func writeScan(w http.ResponseWriter, r *http.Request, status int, v domain.Scan) {
+	if displayRequested(r) {
+		write(w, status, domain.Display(v))
+		return
+	}
+	write(w, status, v)
 }

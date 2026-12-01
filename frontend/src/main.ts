@@ -1,5 +1,6 @@
+import { localizePage } from './i18n'
 import { createApp } from 'vue'
 import App from './App.vue'
-import './styles.css'
 
+localizePage()
 createApp(App).mount('#app')

@@ -53,7 +53,7 @@ export interface paths {
         put?: never;
         /**
          * Запустить анализ YouTube-видео
-         * @description Разрешено одно активное задание на экземпляр. Пустой список локалей означает автоматический выбор; режим deep используется по умолчанию.
+         * @description Разрешено одно активное задание на экземпляр. Пустой список локалей означает автоматический выбор; быстрый поиск использует ru, en и известные языки ролика. Полный поиск проверяет каталог.
          */
         post: operations["createScan"];
         delete?: never;
@@ -155,6 +155,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        DisplayScan: {
+            id: string;
+            videoId: string;
+            state: components["schemas"]["ScanState"];
+            progress: number;
+            tags: string[];
+            tagsKnown: boolean;
+            titles: {
+                text: string;
+                locales: string[];
+            }[];
+            covers: {
+                asset: components["schemas"]["Asset"];
+                labels: {
+                    kind?: string;
+                    variant?: number;
+                    locale?: string;
+                }[];
+            }[];
+        };
         SHA256: string;
         Locale: string;
         /** @enum {string} */
@@ -164,8 +184,13 @@ export interface components {
         ScanRequest: {
             /** @description YouTube URL или Video ID из 11 символов. */
             input: string;
-            /** @default deep */
+            /** @default quick */
             mode: components["schemas"]["Mode"];
+            /**
+             * @description Bypass the five-minute result cache.
+             * @default false
+             */
+            refresh: boolean;
             locales?: components["schemas"]["Locale"][];
         };
         Config: {
@@ -189,8 +214,11 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @description Request cap recorded for historical scans. Zero means unlimited. */
             budget: number;
             attempted: number;
+            /** @description Estimated progress by discovery phase. Absent in older reports and at zero. */
+            progress?: number;
             planned: number;
             probes: components["schemas"]["Probe"][];
             metadata: components["schemas"]["Metadata"][];
@@ -228,6 +256,10 @@ export interface components {
             description: string;
         };
         Metadata: {
+            /** @description Page locale in which the displayed title was observed. */
+            titleLocale?: string;
+            /** @description Page locale in which the displayed description was observed. */
+            descriptionLocale?: string;
             provider: string;
             requestedLocale?: string;
             requestedRegion?: string;
@@ -269,6 +301,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description display returns presentation snapshots and lists only active jobs. The default retains the diagnostic v1 format. */
+        View: "display";
         ScanID: string;
     };
     requestBodies: never;
@@ -341,7 +375,12 @@ export interface operations {
     };
     listScans: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description display returns presentation snapshots and lists only active jobs. The default retains the diagnostic v1 format. */
+                view?: components["parameters"]["View"];
+                /** @description Return a title, one available thumbnail and scan counters for history rows. */
+                compact?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -354,7 +393,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Scan"][];
+                    "application/json": (components["schemas"]["Scan"] | components["schemas"]["DisplayScan"])[];
                 };
             };
             500: components["responses"]["Error"];
@@ -362,7 +401,10 @@ export interface operations {
     };
     createScan: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description display returns presentation snapshots and lists only active jobs. The default retains the diagnostic v1 format. */
+                view?: components["parameters"]["View"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -373,13 +415,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Задание принято. */
+            /** @description Новое задание или сохранённый результат аналогичного запроса за последние пять минут. */
             202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Scan"];
+                    "application/json": components["schemas"]["Scan"] | components["schemas"]["DisplayScan"];
                 };
             };
             400: components["responses"]["Error"];
@@ -402,7 +444,12 @@ export interface operations {
     };
     getScan: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description display returns presentation snapshots and lists only active jobs. The default retains the diagnostic v1 format. */
+                view?: components["parameters"]["View"];
+                /** @description Only attach the largest observed rendition of each cover or frame to its probes. */
+                best?: boolean;
+            };
             header?: never;
             path: {
                 id: components["parameters"]["ScanID"];
@@ -417,7 +464,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Scan"];
+                    "application/json": components["schemas"]["Scan"] | components["schemas"]["DisplayScan"];
                 };
             };
             404: components["responses"]["Error"];
@@ -451,7 +498,10 @@ export interface operations {
     };
     streamScan: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description display returns presentation snapshots and lists only active jobs. The default retains the diagnostic v1 format. */
+                view?: components["parameters"]["View"];
+            };
             header?: never;
             path: {
                 id: components["parameters"]["ScanID"];

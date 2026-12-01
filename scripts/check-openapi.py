@@ -5,9 +5,9 @@ import sys
 import yaml
 
 root = Path(__file__).resolve().parents[1]
-spec = yaml.safe_load((root / "api/openapi/openapi.yaml").read_text())
-server = (root / "internal/httpapi/server.go").read_text()
-domain = (root / "internal/domain/scan.go").read_text()
+spec = yaml.safe_load((root / "api/openapi/openapi.yaml").read_text(encoding="utf-8"))
+server = (root / "internal/httpapi/server.go").read_text(encoding="utf-8")
+domain = (root / "internal/domain/scan.go").read_text(encoding="utf-8")
 http_methods = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 
 actual = {
@@ -25,7 +25,7 @@ if actual != documented:
     errors.append(f"route drift: undocumented={actual - documented}, not implemented={documented - actual}")
 
 for go_name, schema_name in {
-    "Request": "ScanRequest", "Scan": "Scan", "Asset": "Asset",
+    "Capabilities": "Config", "Request": "ScanRequest", "Scan": "Scan", "Asset": "Asset",
     "Probe": "Probe", "Metadata": "Metadata", "Translation": "Translation",
 }.items():
     match = re.search(rf"type {go_name} struct \{{\n(.*?)\n\}}", domain, re.S)
@@ -43,11 +43,16 @@ for go_name, schema_name in {
     if required != set(schema.get("required", [])):
         errors.append(f"{schema_name}: required drift {required ^ set(schema.get('required', []))}")
 
-for go_type, schema_name in {"State": "ScanState", "Mode": "Mode"}.items():
+schemas = spec["components"]["schemas"]
+for go_type, schema in {
+    "State": schemas["ScanState"], "Mode": schemas["Mode"],
+    "ProbeOutcome": schemas["Probe"]["properties"]["outcome"],
+    "ThumbnailKind": schemas["Probe"]["properties"]["kind"],
+}.items():
     values = set(re.findall(rf'\b{go_type}\s*=\s*"([^"]+)"', domain))
-    expected = set(spec["components"]["schemas"][schema_name]["enum"])
+    expected = set(schema["enum"])
     if values != expected:
-        errors.append(f"{schema_name}: enum drift {values ^ expected}")
+        errors.append(f"{go_type}: enum drift {values ^ expected}")
 
 if errors:
     sys.exit("\n".join(errors))

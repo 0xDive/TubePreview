@@ -19,7 +19,7 @@ func TestInternalDependencies(t *testing.T) {
 		"images":       {"domain"},
 		"store":        {"domain"},
 		"scan":         {"domain", "youtube", "images", "store"},
-		"httpapi":      {"domain", "youtube", "scan", "store"},
+		"httpapi":      {"domain", "scan", "store"},
 		"architecture": {},
 	}
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {

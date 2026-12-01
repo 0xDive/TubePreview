@@ -66,9 +66,11 @@ paths:
   /api/v1/scans:
     post:
       operationId: createScan
+      parameters:
+        - $ref: '#/components/parameters/View'
       tags: [Scans]
       summary: Запустить анализ YouTube-видео
-      description: Разрешено одно активное задание на экземпляр. Пустой список локалей означает автоматический выбор; режим deep используется по умолчанию.
+      description: Разрешено одно активное задание на экземпляр. Пустой список локалей означает автоматический выбор; быстрый поиск использует ru, en и известные языки ролика. Полный поиск проверяет каталог.
       requestBody:
         required: true
         content:
@@ -87,11 +89,13 @@ paths:
                 value: {input: dQw4w9WgXcQ, mode: quick}
       responses:
         '202':
-          description: Задание принято.
+          description: Новое задание или сохранённый результат аналогичного запроса за последние пять минут.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Scan'
+                oneOf:
+                  - $ref: '#/components/schemas/Scan'
+                  - $ref: '#/components/schemas/DisplayScan'
         '400':
           $ref: '#/components/responses/Error'
         '403':
@@ -105,6 +109,12 @@ paths:
               example: {error: another scan is running}
     get:
       operationId: listScans
+      parameters:
+        - $ref: '#/components/parameters/View'
+        - name: compact
+          in: query
+          description: Return a title, one available thumbnail and scan counters for history rows.
+          schema: {type: boolean, default: false}
       tags: [Scans]
       summary: Получить историю сканирований
       description: До 20 сохранённых снимков и текущие несохранённые задания, если они есть.
@@ -116,7 +126,9 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Scan'
+                  oneOf:
+                    - $ref: '#/components/schemas/Scan'
+                    - $ref: '#/components/schemas/DisplayScan'
         '500':
           $ref: '#/components/responses/Error'
   /api/v1/scans/{id}:
@@ -124,6 +136,12 @@ paths:
       - $ref: '#/components/parameters/ScanID'
     get:
       operationId: getScan
+      parameters:
+        - $ref: '#/components/parameters/View'
+        - name: best
+          in: query
+          description: Only attach the largest observed rendition of each cover or frame to its probes.
+          schema: {type: boolean, default: false}
       tags: [Scans]
       summary: Получить актуальный снимок задания
       responses:
@@ -132,7 +150,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Scan'
+                oneOf:
+                  - $ref: '#/components/schemas/Scan'
+                  - $ref: '#/components/schemas/DisplayScan'
         '404':
           $ref: '#/components/responses/Error'
         '500':
@@ -163,6 +183,8 @@ paths:
       - $ref: '#/components/parameters/ScanID'
     get:
       operationId: streamScan
+      parameters:
+        - $ref: '#/components/parameters/View'
       tags: [Scans]
       summary: Подписаться на обновления состояния (SSE)
       description: |
@@ -182,7 +204,9 @@ paths:
             text/event-stream:
               schema: {type: string}
               x-event-schema:
-                $ref: '#/components/schemas/Scan'
+                oneOf:
+                  - $ref: '#/components/schemas/Scan'
+                  - $ref: '#/components/schemas/DisplayScan'
         '404':
           $ref: '#/components/responses/Error'
         '500':
@@ -215,6 +239,11 @@ paths:
           description: Диапазон байтов недоступен.
 components:
   parameters:
+    View:
+      name: view
+      in: query
+      description: display returns presentation snapshots and lists only active jobs. The default retains the diagnostic v1 format.
+      schema: {type: string, enum: [display]}
     ScanID:
       name: id
       in: path
@@ -237,6 +266,39 @@ components:
         image/webp:
           schema: {type: string, format: binary}
   schemas:
+    DisplayScan:
+      type: object
+      required: [id, videoId, state, progress, covers, titles, tags, tagsKnown]
+      properties:
+        id: {type: string}
+        videoId: {type: string}
+        state: {$ref: '#/components/schemas/ScanState'}
+        progress: {type: integer}
+        tags: {type: array, items: {type: string}}
+        tagsKnown: {type: boolean}
+        titles:
+          type: array
+          items:
+            type: object
+            required: [text, locales]
+            properties:
+              text: {type: string}
+              locales: {type: array, items: {type: string}}
+        covers:
+          type: array
+          items:
+            type: object
+            required: [asset, labels]
+            properties:
+              asset: {$ref: '#/components/schemas/Asset'}
+              labels:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    kind: {type: string}
+                    variant: {type: integer}
+                    locale: {type: string}
     SHA256:
       type: string
       pattern: '^[a-f0-9]{64}$'
@@ -261,10 +323,10 @@ components:
           description: YouTube URL или Video ID из 11 символов.
         mode:
           $ref: '#/components/schemas/Mode'
-          default: deep
+          default: quick
+        refresh: {type: boolean, default: false, description: "Bypass the five-minute result cache."}
         locales:
           type: array
-          maxItems: 100
           items:
             $ref: '#/components/schemas/Locale'
     Config:
@@ -299,8 +361,9 @@ components:
           $ref: '#/components/schemas/ScanState'
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
-        budget: {type: integer, minimum: 0}
+        budget: {type: integer, minimum: 0, description: "Request cap recorded for historical scans. Zero means unlimited."}
         attempted: {type: integer, minimum: 0}
+        progress: {type: integer, minimum: 0, maximum: 100, description: "Estimated progress by discovery phase. Absent in older reports and at zero."}
         planned: {type: integer, minimum: 0}
         probes:
           type: array
@@ -356,6 +419,8 @@ components:
       type: object
       required: [provider, tags]
       properties:
+        titleLocale: {type: string, description: "Page locale in which the displayed title was observed."}
+        descriptionLocale: {type: string, description: "Page locale in which the displayed description was observed."}
         provider: {type: string}
         requestedLocale: {type: string}
         requestedRegion: {type: string}

@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"iter"
+	"maps"
 	"net/url"
+	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,6 +21,8 @@ type Candidate struct {
 	Provider string
 	Locale   string
 	Region   string
+	Width    int
+	Height   int
 }
 
 var thumbnailName = regexp.MustCompile("^[A-Za-z0-9_-]+\\.(jpg|jpeg|webp|png)$")
@@ -39,86 +45,139 @@ func ValidThumbnail(raw, id string) bool {
 	return false
 }
 
+var frameName = regexp.MustCompile("^(?:[123]|(?:hq|mq|sd|maxres|oar)[123]|frame0)\\.")
+
+func localizedPath(path string) bool {
+	return strings.HasPrefix(path, "/vi_lc/") || strings.HasPrefix(path, "/vi_lc_webp/")
+}
+
 func Describe(c Candidate) domain.Probe {
-	p := domain.Probe{Provider: c.Provider, URL: c.URL, RequestedLocale: c.Locale, RequestedRegion: c.Region, Kind: "default"}
+	p := domain.Probe{Provider: c.Provider, URL: c.URL, RequestedLocale: c.Locale, RequestedRegion: c.Region, Kind: domain.ThumbnailDefault}
 	u, err := url.Parse(c.URL)
 	if err != nil {
 		return p
 	}
 	name := u.Path[strings.LastIndex(u.Path, "/")+1:]
-	if strings.HasPrefix(u.Path, "/vi_lc/") || strings.HasPrefix(u.Path, "/vi_lc_webp/") {
-		p.Kind = "localized"
+	if localizedPath(u.Path) {
+		p.Kind = domain.ThumbnailLocalized
 		if m := localeMarker.FindStringSubmatch(name); len(m) == 2 {
 			p.ObservedLocale = m[1]
 		}
 	}
 	if m := customMarker.FindStringSubmatch(name); len(m) == 2 {
 		p.Variant, _ = strconv.Atoi(m[1])
-		if p.Kind != "localized" {
-			p.Kind = "custom_variant"
+		if p.Kind != domain.ThumbnailLocalized {
+			p.Kind = domain.ThumbnailVariant
 		}
 	}
-	if regexp.MustCompile("^(?:[123]|(?:hq|mq|sd|maxres|oar)[123]|frame0)\\.").MatchString(name) {
-		p.Kind = "generated_frame"
+	if frameName.MatchString(name) {
+		p.Kind = domain.ThumbnailFrame
 	}
 	return p
 }
 
+// Size siblings share a family. Keep variant, locale and frame markers intact.
+var sizePrefix = regexp.MustCompile("^(maxresdefault|hq720|sddefault|hqdefault|mqdefault|default|0)(_|$)")
+var numberedFrame = regexp.MustCompile("^(?:maxres|sd|hq|mq)?([123])$")
+
+func (c Candidate) Family() string {
+	u, err := url.Parse(c.URL)
+	if err != nil {
+		return c.URL
+	}
+	name := strings.TrimSuffix(path.Base(u.Path), path.Ext(u.Path))
+	if m := numberedFrame.FindStringSubmatch(name); m != nil {
+		return "frame/" + m[1]
+	}
+	family := sizePrefix.ReplaceAllString(name, "cover$2")
+	if strings.HasPrefix(u.Path, "/vi_lc") {
+		return "localized/" + family
+	}
+	return family
+}
+
+// Keep historical reports readable in the gallery without changing the saved evidence.
+func HighestRenditions(probes []domain.Probe) {
+	best := map[string]domain.Asset{}
+	for _, p := range probes {
+		if p.Asset != nil {
+			family := (Candidate{URL: p.URL}).Family()
+			if p.Asset.LargerThan(best[family]) {
+				best[family] = *p.Asset
+			}
+		}
+	}
+	for i, p := range probes {
+		if p.Asset != nil && best[(Candidate{URL: p.URL}).Family()].LargerThan(*p.Asset) {
+			probes[i].Asset = nil
+		}
+	}
+}
+
+var maxResolutionName = regexp.MustCompile(`^maxres(?:default(?:_[A-Za-z0-9_-]+)?|[123])\.(?:jpg|jpeg|webp|png)$`)
+
+// Signed localized maxres URLs can serve 1280x720 even when the page
+// advertises the size of its fallback. Validate the downloaded dimensions.
+func (c Candidate) MayBePreviewSize() bool {
+	u, err := url.Parse(c.URL)
+	if err != nil {
+		return false
+	}
+	maxres := maxResolutionName.MatchString(path.Base(u.Path))
+	if maxres && localizedPath(u.Path) &&
+		u.Query().Get("rs") != "" && u.Query().Get("sqp") != "" {
+		return true
+	}
+	size := domain.PreviewSize()
+	if (c.Width != 0 && c.Width != size.Width) || (c.Height != 0 && c.Height != size.Height) {
+		return false
+	}
+	return (c.Width == size.Width && c.Height == size.Height) || maxres
+}
+
 func Standard(id string, deep bool) []Candidate {
-	var out []Candidate
-	for _, size := range []string{"maxresdefault", "hq720", "sddefault", "hqdefault", "mqdefault", "default", "0"} {
-		out = append(out, Candidate{URL: "https://i.ytimg.com/vi/" + id + "/" + size + ".jpg", Provider: "cdn"})
-	}
+	base := "https://i.ytimg.com/vi/" + id + "/"
+	out := []Candidate{{URL: base + "maxresdefault.jpg", Provider: "cdn"}}
+	out = append(out, Candidate{URL: "https://i.ytimg.com/vi_webp/" + id + "/maxresdefault.webp", Provider: "cdn"})
 	if deep {
-		for _, size := range []string{"maxresdefault", "hq720", "sddefault", "hqdefault", "mqdefault", "default"} {
-			out = append(out, Candidate{URL: "https://i.ytimg.com/vi_webp/" + id + "/" + size + ".webp", Provider: "cdn"})
-		}
-		for _, size := range []string{"1", "2", "3", "hq1", "hq2", "hq3", "maxres1", "maxres2", "maxres3", "oar1", "oar2", "oar3", "frame0"} {
-			out = append(out, Candidate{URL: "https://i.ytimg.com/vi/" + id + "/" + size + ".jpg", Provider: "cdn"})
-		}
-	}
-	return out
-}
-
-func Variants(id string, deep bool) []Candidate {
-	var out []Candidate
-	sizes := []string{"mqdefault"}
-	if deep {
-		sizes = []string{"mqdefault", "hq720", "hqdefault", "maxresdefault"}
-	}
-	for _, s := range sizes {
 		for n := 1; n <= 3; n++ {
-			out = append(out, Candidate{URL: "https://i.ytimg.com/vi/" + id + "/" + s + "_custom_" + strconv.Itoa(n) + ".jpg", Provider: "variant-cdn"})
+			out = append(out, Candidate{URL: base + "maxres" + strconv.Itoa(n) + ".jpg", Provider: "cdn"})
 		}
 	}
 	return out
 }
 
-func Localized(id string, locales []string, deep bool) []Candidate {
+func Variants(id string) []Candidate {
 	var out []Candidate
-	sizes := []string{"maxresdefault"}
-	if deep {
-		sizes = append(sizes, "hq720")
-	}
-	for _, size := range sizes {
-		for _, l := range locales {
-			out = append(out, Candidate{URL: "https://i.ytimg.com/vi_lc/" + id + "/" + size + "_" + l + ".jpg", Provider: "locale-cdn", Locale: l})
-		}
+	for n := 1; n <= 3; n++ {
+		out = append(out, Candidate{URL: "https://i.ytimg.com/vi/" + id + "/maxresdefault_custom_" + strconv.Itoa(n) + ".jpg", Provider: "variant-cdn"})
 	}
 	return out
+}
+
+func Localized(id string, locales []string) []Candidate {
+	out := make([]Candidate, 0, len(locales))
+	for _, locale := range locales {
+		out = append(out, Candidate{URL: "https://i.ytimg.com/vi_lc/" + id + "/maxresdefault_" + locale + ".jpg", Provider: "locale-cdn", Locale: locale})
+	}
+	return out
+}
+
+type rendition struct {
+	URL    string
+	Width  int
+	Height int
 }
 
 type thumbnails struct {
-	Thumbnails []struct {
-		URL string `json:"url"`
-	} `json:"thumbnails"`
+	Thumbnails []rendition `json:"thumbnails"`
 }
 
-func candidates(t thumbnails, id, provider, locale, region string) []Candidate {
-	out := make([]Candidate, 0, len(t.Thumbnails))
-	for _, item := range t.Thumbnails {
+func candidates(items iter.Seq[rendition], id, provider, locale, region string) []Candidate {
+	var out []Candidate
+	for item := range items {
 		if ValidThumbnail(item.URL, id) {
-			out = append(out, Candidate{item.URL, provider, locale, region})
+			out = append(out, Candidate{URL: item.URL, Provider: provider, Locale: locale, Region: region, Width: item.Width, Height: item.Height})
 		}
 	}
 	return out
@@ -189,8 +248,17 @@ func ParseWatch(body []byte, id, locale, region string) (domain.Metadata, []Cand
 		desc = p.Description.Text
 	}
 	meta := domain.Metadata{Provider: "watch-page", RequestedLocale: locale, RequestedRegion: region, Title: title, Description: desc, ChannelID: d.Channel, ChannelTitle: d.Author, PublishedAt: p.PublishDate, Duration: d.Duration, Tags: d.Keywords}
-	out := candidates(d.Thumbnail, id, "watch-page", locale, region)
-	out = append(out, candidates(p.Thumbnail, id, "watch-page", locale, region)...)
+	pageTitle, pageDescription := watchPageText(body, id)
+	if pageTitle != "" {
+		meta.Title = pageTitle
+		meta.TitleLocale = locale
+	}
+	if pageDescription != "" {
+		meta.Description = pageDescription
+		meta.DescriptionLocale = locale
+	}
+	out := candidates(slices.Values(d.Thumbnail.Thumbnails), id, "watch-page", locale, region)
+	out = append(out, candidates(slices.Values(p.Thumbnail.Thumbnails), id, "watch-page", locale, region)...)
 	return meta, out, nil
 }
 
@@ -206,15 +274,12 @@ func ParseSearch(body []byte, id, locale string) ([]domain.Metadata, []Candidate
 	}
 	var metadata []domain.Metadata
 	var urls []Candidate
-	var walk func(any, int)
-	walk = func(node any, depth int) {
-		if depth > 80 || len(urls) > 100 {
-			return
-		}
+	var walk func(any)
+	walk = func(node any) {
 		switch n := node.(type) {
 		case []any:
 			for _, v := range n {
-				walk(v, depth+1)
+				walk(v)
 			}
 		case map[string]any:
 			if n["videoId"] == id {
@@ -222,28 +287,32 @@ func ParseSearch(body []byte, id, locale string) ([]domain.Metadata, []Candidate
 					b, _ := json.Marshal(t)
 					var th thumbnails
 					if json.Unmarshal(b, &th) == nil {
-						found := candidates(th, id, "search-card", locale, "")
+						found := candidates(slices.Values(th.Thumbnails), id, "search-card", locale, "")
 						urls = append(urls, found...)
 						if title := rendererText(n["title"]); title != "" && len(found) > 0 {
-							pair := make([]string, 0, len(found))
-							for _, c := range found {
-								pair = append(pair, c.URL)
-							}
-							metadata = append(metadata, domain.Metadata{Provider: "search-card", RequestedLocale: locale, Title: title, ThumbnailURLs: pair})
+							metadata = append(metadata, cardMetadata(title, locale, "search-card", found))
 						}
 					}
 				}
 			}
 			for _, v := range n {
-				walk(v, depth+1)
+				walk(v)
 			}
 		}
 	}
-	walk(root, 0)
+	walk(root)
 	if len(urls) == 0 {
 		return nil, nil, errors.New("target video card was not observed")
 	}
 	return metadata, urls, nil
+}
+
+func cardMetadata(title, locale, provider string, images []Candidate) domain.Metadata {
+	var urls []string
+	for _, c := range images {
+		urls = append(urls, c.URL)
+	}
+	return domain.Metadata{Provider: provider, RequestedLocale: locale, TitleLocale: locale, Title: title, ThumbnailURLs: urls}
 }
 
 func rendererText(v any) string {
@@ -277,15 +346,13 @@ func ParseData(body []byte, id string) (domain.Metadata, []Candidate, error) {
 		Items []struct {
 			ID      string `json:"id"`
 			Snippet struct {
-				Title        string   `json:"title"`
-				Description  string   `json:"description"`
-				ChannelID    string   `json:"channelId"`
-				ChannelTitle string   `json:"channelTitle"`
-				PublishedAt  string   `json:"publishedAt"`
-				Tags         []string `json:"tags"`
-				Thumbnails   map[string]struct {
-					URL string `json:"url"`
-				} `json:"thumbnails"`
+				Title        string               `json:"title"`
+				Description  string               `json:"description"`
+				ChannelID    string               `json:"channelId"`
+				ChannelTitle string               `json:"channelTitle"`
+				PublishedAt  string               `json:"publishedAt"`
+				Tags         []string             `json:"tags"`
+				Thumbnails   map[string]rendition `json:"thumbnails"`
 			} `json:"snippet"`
 			Localizations  map[string]domain.Translation `json:"localizations"`
 			ContentDetails struct {
@@ -302,11 +369,5 @@ func ParseData(body []byte, id string) (domain.Metadata, []Candidate, error) {
 	item := r.Items[0]
 	s := item.Snippet
 	m := domain.Metadata{Provider: "data-api", Title: s.Title, Description: s.Description, ChannelID: s.ChannelID, ChannelTitle: s.ChannelTitle, PublishedAt: s.PublishedAt, Duration: item.ContentDetails.Duration, Tags: s.Tags, Translations: item.Localizations}
-	var out []Candidate
-	for _, th := range s.Thumbnails {
-		if ValidThumbnail(th.URL, id) {
-			out = append(out, Candidate{URL: th.URL, Provider: "data-api"})
-		}
-	}
-	return m, out, nil
+	return m, candidates(maps.Values(s.Thumbnails), id, "data-api", "", ""), nil
 }

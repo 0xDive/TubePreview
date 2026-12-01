@@ -46,7 +46,7 @@ func run() error {
 	defer service.Close()
 	srv := &http.Server{
 		Addr:              env("TUBEPREVIEW_ADDR", "127.0.0.1:8080"),
-		Handler:           httpapi.New(service, db, http.Dir(env("TUBEPREVIEW_WEB_DIR", "./frontend/dist")), experimental, apiKey != ""),
+		Handler:           httpapi.New(service, db, http.Dir(env("TUBEPREVIEW_WEB_DIR", "./frontend/dist"))),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

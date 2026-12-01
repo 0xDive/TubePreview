@@ -11,3 +11,5 @@ Read docs/ARCHITECTURE.md, docs/PROGRESS.md, and docs/BACKLOG.md before changing
 - All changes must pass gofmt, go vet, go test -race, the architecture test, frontend typecheck/build and container smoke test. Verify against real CI status before claiming readiness.
 - Record product decisions and blocked research; do not claim complete discovery or active A/B experiments from a filename alone.
 - Production is authenticated, behind TLS, and loopback-bound by default. Only validated stable tags on main may produce deployable releases; never move published tags or replace published assets. GitHub Actions publishes the verified image to GHCR. WUD manages the host Compose image version and reports rollout outcomes. Preserve the application data volume. No deployer endpoint in the web app. Never commit API keys, SSH keys, private cookies or raw upstream credentials.
+
+For frontend design, use [Impeccable](https://github.com/pbakaus/impeccable) with PRODUCT.md and DESIGN.md. Verify the search, cover downloads, and tag list at desktop and mobile widths.

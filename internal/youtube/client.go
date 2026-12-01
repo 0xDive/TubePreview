@@ -20,13 +20,14 @@ type Client struct {
 	http         *http.Client
 	mu           sync.Mutex
 	blockedUntil map[string]time.Time
-	nextRequest  time.Time
+	nextRequest  map[string]time.Time
 }
 
 func NewClient() *Client {
 	return &Client{
 		http:         &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }},
 		blockedUntil: make(map[string]time.Time),
+		nextRequest:  make(map[string]time.Time),
 	}
 }
 
@@ -47,11 +48,18 @@ func allowedURL(u *url.URL) bool {
 	}
 	switch u.Hostname() {
 	case "www.youtube.com":
-		return u.Path == "/watch" || u.Path == "/results"
+		return u.Path == "/watch" || u.Path == "/results" || channelPagePath.MatchString(u.EscapedPath())
 	case "www.googleapis.com":
 		return u.Path == "/youtube/v3/videos"
 	}
 	return false
+}
+
+type quickRequestsKey struct{}
+
+// Apply the quick deadline to each network transfer, after the shared pacing delay.
+func QuickRequests(ctx context.Context) context.Context {
+	return context.WithValue(ctx, quickRequestsKey{}, true)
 }
 
 func (c *Client) Get(ctx context.Context, raw, locale string) ([]byte, int, error) {
@@ -61,20 +69,23 @@ func (c *Client) Get(ctx context.Context, raw, locale string) ([]byte, int, erro
 	}
 	host := u.Hostname()
 	group := host
+	interval := 350 * time.Millisecond
 	if imageHost(host) {
 		group = "youtube-image-cdn"
+		interval = 200 * time.Millisecond
 	}
-	// One pacing authority for all requests, including consecutive scans.
+	// Page and image requests use separate pacing clocks. All thumbnail hosts
+	// share a single clock and cooldown, including across consecutive scans.
 	c.mu.Lock()
 	if time.Now().Before(c.blockedUntil[group]) {
 		c.mu.Unlock()
 		return nil, 0, ErrCooldown
 	}
 	start := time.Now()
-	if c.nextRequest.After(start) {
-		start = c.nextRequest
+	if next := c.nextRequest[group]; next.After(start) {
+		start = next
 	}
-	c.nextRequest = start.Add(350 * time.Millisecond)
+	c.nextRequest[group] = start.Add(interval)
 	c.mu.Unlock()
 	timer := time.NewTimer(time.Until(start))
 	defer timer.Stop()
@@ -82,6 +93,18 @@ func (c *Client) Get(ctx context.Context, raw, locale string) ([]byte, int, erro
 	case <-ctx.Done():
 		return nil, 0, ctx.Err()
 	case <-timer.C:
+	}
+	// An in-flight request may have established a cooldown while we waited.
+	c.mu.Lock()
+	cooling := time.Now().Before(c.blockedUntil[group])
+	c.mu.Unlock()
+	if cooling {
+		return nil, 0, ErrCooldown
+	}
+	if quick, _ := ctx.Value(quickRequestsKey{}).(bool); quick {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -115,15 +138,23 @@ func (c *Client) Get(ctx context.Context, raw, locale string) ([]byte, int, erro
 			delay = time.Minute
 		}
 		c.mu.Lock()
-		c.blockedUntil[group] = time.Now().Add(delay)
+		if until := time.Now().Add(delay); until.After(c.blockedUntil[group]) {
+			c.blockedUntil[group] = until
+		}
 		c.mu.Unlock()
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, resp.StatusCode, fmt.Errorf("upstream HTTP %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
-	if err != nil || len(body) > maxBody {
-		return nil, resp.StatusCode, errors.New("upstream response exceeds limit or is unreadable")
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, resp.StatusCode, ctx.Err()
+		}
+		return nil, resp.StatusCode, errors.New("upstream response body could not be read")
+	}
+	if len(body) > maxBody {
+		return nil, resp.StatusCode, errors.New("upstream response exceeds size limit")
 	}
 	return body, resp.StatusCode, nil
 }

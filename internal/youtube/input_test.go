@@ -56,3 +56,23 @@ func TestLocaleCatalog(t *testing.T) {
 		t.Fatal("invalid locale accepted")
 	}
 }
+
+func TestDataThumbnailsKeepExactTargetAndProvenance(t *testing.T) {
+	const id = "dQw4w9WgXcQ"
+	const signed = "https://i.ytimg.com/vi_lc/dQw4w9WgXcQ/maxresdefault_ru.jpg?sqp=abc%3D&rs=signed"
+	body := []byte(`{"items":[{"id":"dQw4w9WgXcQ","snippet":{"title":"Original","thumbnails":{"exported":{"url":"` + signed + `","width":1280,"height":720},"other":{"url":"https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg"}}}}]}`)
+	meta, got, err := ParseData(body, id)
+	want := Candidate{URL: signed, Provider: "data-api", Width: 1280, Height: 720}
+	if err != nil || meta.Title != "Original" || len(got) != 1 || got[0] != want {
+		t.Fatalf("metadata %+v, images %+v, err %v", meta, got, err)
+	}
+}
+
+func TestExplicitEmptySearchTitleStillSuppliesArt(t *testing.T) {
+	const id = "dQw4w9WgXcQ"
+	const page = `var ytInitialData = {"videoRenderer":{"videoId":"dQw4w9WgXcQ","title":{"simpleText":"","runs":[{"text":"Fallback"}]},"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg"}]}}};`
+	meta, images, err := ParseSearch([]byte(page), id, "en")
+	if err != nil || len(meta) != 0 || len(images) != 1 {
+		t.Fatalf("metadata %+v, images %+v, err %v", meta, images, err)
+	}
+}
