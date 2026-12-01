@@ -11,15 +11,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.ref_type == 'tag' && 'tubepreview-release' || format('tubepreview-ci-{0}', github.ref) }}
+  group: tubepreview-ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' && github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
-    name: Verify API, frontend, deployer and production image
+    name: Verify application, image and WUD rollout
     if: github.event_name != 'push' || github.event.deleted == false
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       sha: ${{ steps.version.outputs.sha }}
@@ -78,13 +78,6 @@ jobs:
           git ls-files --error-unmatch src/api.generated.ts
           npm run typecheck
           npm run build
-      - name: Deployment checks and rollback simulation
-        run: |
-          bash -n deploy/deployer.sh
-          bash -n deploy/package-release.sh
-          bash -n deploy/tests/deployer_test.sh
-          docker compose --env-file .env.example config --quiet
-          bash deploy/tests/deployer_test.sh
       - name: Build and smoke-test production image
         env:
           IMAGE: ${{ steps.version.outputs.image }}
@@ -111,75 +104,50 @@ jobs:
           curl -fsS -o "$RUNNER_TEMP/reference.html" http://127.0.0.1:18080/api/docs
           grep -q 'api-reference@1.81.0' "$RUNNER_TEMP/reference.html"
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"input":"https://evil.example/"}' http://127.0.0.1:18080/api/v1/scans)" = 400
-      - name: Package exact verified image
+      - name: Exercise WUD on a disposable registry and Compose project
+        env:
+          IMAGE: ${{ steps.version.outputs.image }}
+        run: |
+          docker compose --env-file .env.example config --quiet
+          bash -n deploy/publish-image.sh
+          bash deploy/tests/wud-rollout.sh "$IMAGE"
+      - name: Save tested release image
         if: steps.version.outputs.tag != ''
         env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          SOURCE_SHA: ${{ steps.version.outputs.sha }}
-        run: bash deploy/package-release.sh "$GITHUB_REPOSITORY" tubepreview "$RELEASE_TAG" "$SOURCE_SHA" linux/amd64 release-assets
+          IMAGE: ${{ steps.version.outputs.image }}
+        run: docker save -o image.tar "$IMAGE"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.version.outputs.tag != ''
         with:
-          name: verified-release
-          path: release-assets/*
+          name: verified-image
+          path: image.tar
+          retention-days: 1
           if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
 
   publish:
-    name: Publish stable release for server updater
+    name: Publish verified image to GHCR
     needs: verify
-    if: github.ref_type == 'tag' && needs.verify.outputs.tag != ''
+    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.verify.outputs.tag != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
+      packages: write
     env:
-      GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ needs.verify.outputs.tag }}
       RELEASE_SHA: ${{ needs.verify.outputs.sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ needs.verify.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: verified-release
-          path: release-assets
-      - name: Validate tag and publish complete immutable version
-        shell: bash
+          name: verified-image
+          path: verified
+      - name: Publish stable tag and record registry digest
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
-          [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
-          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$RELEASE_SHA"
-          git merge-base --is-ancestor "$RELEASE_SHA" origin/main
-          (cd release-assets && sha256sum --check SHA256SUMS-linux-amd64)
-          jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" --arg repo "$GITHUB_REPOSITORY" \
-            '.tag==$tag and .commit==$sha and .repository==$repo and .platform=="linux/amd64" and .schemaVersion==1' \
-            release-assets/release-linux-amd64.json >/dev/null
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '.[] | [.tag_name, .draft, .prerelease] | @tsv' > "$RUNNER_TEMP/releases.tsv"
-          existing="$(awk -F '\t' -v tag="$RELEASE_TAG" '$1==tag {print $2}' "$RUNNER_TEMP/releases.tsv")"
-          if [[ -n "$existing" && "$existing" != true ]]; then
-            echo 'Refusing to overwrite an already published version' >&2
-            exit 1
-          fi
-          latest="$(awk -F '\t' '$2=="false" && $3=="false" {print $1}' "$RUNNER_TEMP/releases.tsv" |
-            grep -E '^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$' | sort -V | tail -n 1 || true)"
-          if [[ -n "$latest" ]]; then
-            test "$latest" != "$RELEASE_TAG"
-            test "$(printf '%s\n%s\n' "$latest" "$RELEASE_TAG" | sort -V | tail -n 1)" = "$RELEASE_TAG"
-          fi
-          if [[ -z "$existing" ]]; then
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --target "$RELEASE_SHA" --draft --title "TubePreview $RELEASE_TAG" \
-              --generate-notes --notes "Verified Linux amd64 image. Source commit: $RELEASE_SHA."
-          fi
-          gh release upload "$RELEASE_TAG" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
-          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
-          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$RELEASE_SHA"
-          gh release edit "$RELEASE_TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+          if ! command -v skopeo >/dev/null; then sudo apt-get update && sudo apt-get install -y skopeo; fi
+          printf '%s' "$GH_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          bash deploy/publish-image.sh

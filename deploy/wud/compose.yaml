@@ -1,0 +1,27 @@
+name: godive-wud
+services:
+  wud:
+    image: getwud/wud:9.10.1@sha256:423d51dc9d6c6ee063bcf19756e5d7b844cfd8ba7e3ac276092a0fac23ff0252
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/tubepreview:/opt/tubepreview
+      - state:/store
+    environment:
+      WUD_SERVER_ENABLED: "false"
+      WUD_WATCHER_LOCAL_CRON: "*/2 * * * *"
+      WUD_WATCHER_LOCAL_WATCHBYDEFAULT: "false"
+      WUD_WATCHER_LOCAL_WATCHEVENTS: "false"
+      WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_INCLUDEBYDEFAULT: "false"
+      WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_ONCE: "true"
+      WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_ROLLBACK: "true"
+      WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_ROLLBACKWINDOW: "90000"
+      WUD_TRIGGER_NTFY_DEPLOY_URL: ${NTFY_URL:?Set your notification server}
+      WUD_TRIGGER_NTFY_DEPLOY_TOPIC: ${NTFY_TOPIC:?Set the deployment topic}
+      WUD_TRIGGER_NTFY_DEPLOY_EVENTS: success,failure,rollback
+      WUD_TRIGGER_NTFY_DEPLOY_SUCCESSBODY: '$${container.name} deployed $${container.updateKind.localValue} -> $${container.updateKind.remoteValue}'
+      WUD_TRIGGER_NTFY_DEPLOY_FAILUREBODY: '$${container.name} update failed: $${container.updateKind.localValue} -> $${container.updateKind.remoteValue}'
+    env_file:
+      - .env
+volumes:
+  state:

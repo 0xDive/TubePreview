@@ -1,7 +1,7 @@
 name: tubepreview
 services:
   app:
-    image: ${TUBEPREVIEW_IMAGE:-tubepreview:local}
+    image: tubepreview:local
     build:
       context: .
     ports:
