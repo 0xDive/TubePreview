@@ -7,8 +7,6 @@ Target: **https://tubepreview.godive.dev**
 
 ## Start locally
 
-After the dependency lockfiles are committed:
-
 ```sh
 cp .env.example .env
 docker compose up -d --build
@@ -28,7 +26,7 @@ Experimental providers are disabled by default. Set `TUBEPREVIEW_EXPERIMENTAL=tr
 
 PRs to main: gofmt, dependency consistency, go vet, Go race tests and architecture test, TypeScript checks, frontend build, Docker build and HTTP smoke test.
 
-A verified main build publishes `ghcr.io/0xdive/tubepreview:sha-<commit>` and `:main`. Deployment uses the immutable digest, not a mutable tag. Main should require a successful verify job before merges. The initial one-time foundation bootstrap resolves and commits lockfiles and formatting; it must be removed after the bootstrap commit.
+A verified main build publishes `ghcr.io/0xdive/tubepreview:sha-<commit>` and `:main`. Deployment uses the immutable digest, not a mutable tag. Main should require a successful verify job before merges. Dependency lockfiles are committed; CI enforces them.
 
 ## Production
 
