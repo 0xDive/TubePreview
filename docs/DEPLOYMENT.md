@@ -29,7 +29,7 @@ git tag -a v0.1.1 -m 'TubePreview v0.1.1'
 git push origin refs/tags/v0.1.1
 ```
 
-The verify job runs Go, frontend and OpenAPI checks, builds the image once, tests its HTTP endpoints, and exercises WUD in an isolated Compose project. The tag-push publication job transfers the verified Docker archive to GHCR and records the image reference, digest and source commit in the job summary. The registry tag becomes visible to WUD only after publication. An existing tag with matching release metadata retains its digest on a rerun. A conflict or registry error stops the job. Fixes get a fresh version number.
+Pull requests to main run the application checks once. A push to main runs the same fast checks. Feature-branch pushes without a PR do not start a workflow. The Release workflow adds Go race tests, builds the image once, tests its HTTP endpoints, and exercises WUD in an isolated Compose project. After the workflow is on the default branch, use Actions → Release → Run workflow to rehearse a branch without publishing. The tag-push publication job transfers the verified Docker archive to GHCR and records the image reference, digest and source commit in the job summary. The registry tag becomes visible to WUD only after publication. An existing tag with matching release metadata retains its digest on a rerun. A conflict or registry error stops the job. Fixes get a fresh version number.
 
 ## Observe the deployment
 
@@ -61,4 +61,4 @@ Image rollback preserves the SQLite and asset volume. Migrations must allow the 
 
 GitHub CI runs `bash deploy/tests/wud-rollout.sh <local-image>` on a disposable Linux Docker runner. It pushes healthy and unhealthy versions only to a loopback test registry. It checks the running tag and health, Compose contents, a persisted SQLite record, notification delivery, subsequent polls across a WUD restart, recovery to the next version and a manual pin. Use a dedicated test daemon for a manual rehearsal. Its Linux host-network fixture uses the local ports 15100, 18081 and 18182 and disposable Compose projects `wud-drill` and `tubepreview-drill`.
 
-[WUD Compose rollout and rollback](https://getwud.app/docs/configuration/triggers/docker-compose/) Р вЂ™Р’В· [WUD notification events](https://getwud.app/docs/configuration/triggers/) Р вЂ™Р’В· [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+[WUD Compose rollout and rollback](https://getwud.app/docs/configuration/triggers/docker-compose/) Р В РІР‚в„ўР вЂ™Р’В· [WUD notification events](https://getwud.app/docs/configuration/triggers/) Р В РІР‚в„ўР вЂ™Р’В· [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)

@@ -31,7 +31,7 @@ Experimental providers are disabled by default. Set `TUBEPREVIEW_EXPERIMENTAL=tr
 
 ## CI / CD
 
-Branch and PR checks cover Go, Vue, OpenAPI, production HTTP endpoints and a WUD rollout drill with a local Docker registry. A stable tag on a commit reachable from main publishes the smoke-tested Linux amd64 image to GHCR. The Actions summary records its digest.
+Pull requests and pushes to main run Go tests, Vue, OpenAPI and configuration checks. The Release workflow adds Go race tests, production HTTP smoke tests and a WUD rollout drill. It runs on version tags or manually for a rehearsal. A stable tag on a commit reachable from main publishes the smoke-tested Linux amd64 image to GHCR. The Actions summary records its digest.
 
 A shared WUD instance on the VPS updates explicitly enrolled Compose services, waits for Docker health, and reports success, failure and rollback through ntfy. SQLite and images stay on the existing data volume.
 

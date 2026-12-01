@@ -11,6 +11,8 @@ services:
       WUD_AUTH_ADMIN_USER: admin
       WUD_AUTH_ADMIN_PASSWORD: ${WUD_AUTH_ADMIN_PASSWORD:?Set a unique WUD bootstrap password}
       WUD_SERVER_ENABLED: "false"
+      # Scan all release tags so v0.1.10 is eligible after v0.1.9 in lexical listings.
+      WUD_REGISTRY_GHCR_PUBLIC_SEMVERCURSOR: "false"
       WUD_WATCHER_LOCAL_CRON: "*/2 * * * *"
       WUD_WATCHER_LOCAL_WATCHBYDEFAULT: "false"
       WUD_WATCHER_LOCAL_WATCHEVENTS: "false"

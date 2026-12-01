@@ -1,4 +1,4 @@
-# Progress — foundation
+# Progress вЂ” foundation
 
 Status: implementation in progress; first isolated branch, not a production release.
 
@@ -14,7 +14,7 @@ Status: implementation in progress; first isolated branch, not a production rele
 - [x] Generated OpenAPI TypeScript bindings and updated npm lockfile in successful bootstrap run 46644928895 (commit a05b4333369b4e94ef3ce5655fc39d72199ea876); temporary workflow removed.
 - [x] Normalize source and generate dependency lockfiles on GitHub runner (commit 4c5e8cff8a472dfe0af0b689a980eb0ff2a3d2db).
 - [x] Local isolated-worktree verification of exact input.go and locales.json source blobs: URL parser and locale catalog tests passed under go test -race.
-- [ ] Observe successful full CI, race tests, frontend build and container smoke test. The new validation workflow is running; inspect its final results before merging.
+- [x] [CI run 46653713107](https://github.com/0xDive/TubePreview/actions/runs/46653713107) passed the application checks, production HTTP smoke test and disposable WUD rollout drill, including SQLite persistence across rollback, repeat polls, a WUD restart and a manual pin.
 - [ ] Run authorized live research on known localized and alternative-thumbnail videos.
 - [ ] Confirm reverse proxy authentication, DNS, production host, first stable release and WUD instance. No production changes made.
 - [ ] Implement remaining MVP gates in BACKLOG.md.
