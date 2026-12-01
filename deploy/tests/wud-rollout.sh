@@ -21,6 +21,7 @@ services:
       - $fixture/app:/opt/tubepreview
     environment:
       WUD_REGISTRY_CUSTOM_DRILL_URL: http://127.0.0.1:15100
+      WUD_REGISTRY_CUSTOM_DRILL_TAGCACHETTL: "0"
       WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_FILE: /opt/tubepreview/compose.yaml
       WUD_WATCHER_LOCAL_CRON: "* * * * *"
       WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_ROLLBACKINTERVAL: "1000"
@@ -102,6 +103,11 @@ wait_for grep -Fq 'deployed v0.1.1 -> v0.1.3' "$fixture/events"
 "${agent[@]}" stop wud
 sed -i -e 's/:v0.1.3$/:v0.1.1/' -e 's/wud.watch: "true"/wud.watch: "false"/' "$fixture/app/compose.yaml"
 "${app[@]}" up -d --wait
+since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 "${agent[@]}" start wud
+ignored() {
+  "${agent[@]}" logs --since "$since" --no-color wud | grep 'Cron finished (0 containers watched' >/dev/null
+}
+wait_for ignored
 healthy v0.1.1
 echo 'WUD release, rollback, persistence and recovery drill passed'
