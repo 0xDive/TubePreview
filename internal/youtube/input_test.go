@@ -45,3 +45,14 @@ func TestWatchParser(t *testing.T) {
 		t.Fatal("accepted wrong video")
 	}
 }
+
+func TestLocaleCatalog(t *testing.T) {
+	locales := Locales()
+	validated, err := ValidateLocales(locales)
+	if err != nil || len(validated) != len(locales) || len(locales) < 8 {
+		t.Fatalf("bad locale catalog: %d / %d %v", len(validated), len(locales), err)
+	}
+	if _, err := ValidateLocales([]string{"../../etc"}); err == nil {
+		t.Fatal("invalid locale accepted")
+	}
+}
