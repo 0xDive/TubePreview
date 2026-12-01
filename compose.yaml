@@ -1,14 +1,14 @@
 name: tubepreview
 services:
   app:
-    image: ${{TUBEPREVIEW_IMAGE:-tubepreview:local}
+    image: ${TUBEPREVIEW_IMAGE:-tubepreview:local}
     build:
       context: .
     ports:
-      - "127.0.0.1:${{TUBEPREVIEW_PORT:-8080}:8080"
+      - "127.0.0.1:${TUBEPREVIEW_PORT:-8081}:8080"
     environment:
-      TUBEPREVIEW_EXPERIMENTAL: "${{TUBEPREVIEW_EXPERIMENTAL:-false}"
-      YOUTUBE_API_KEY: "${{YOUTUBE_API_KEY:-}"
+      TUBEPREVIEW_EXPERIMENTAL: "${TUBEPREVIEW_EXPERIMENTAL:-false}"
+      YOUTUBE_API_KEY: "${YOUTUBE_API_KEY:-}"
     volumes:
       - data:/data
     read_only: true

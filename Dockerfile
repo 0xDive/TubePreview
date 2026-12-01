@@ -1,9 +1,9 @@
 FROM node:24-alpine AS frontend
-WORKDIR /src
+WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-COPY api/openapi/openapi.yaml /api/openapi/openapi.yaml
+COPY api/openapi/openapi.yaml /src/api/openapi/openapi.yaml
 RUN npm run generate:api && npm run typecheck && npm run build
 
 FROM golang:1.26-alpine AS backend
@@ -21,7 +21,7 @@ RUN apk add --no-cache ca-certificates && \
     addgroup -S -g 10001 tubepreview && adduser -S -D -H -u 10001 -G tubepreview tubepreview && \
     mkdir -p /app/web /data && chown -R 10001:10001 /app /data
 COPY --from=backend /out/tubepreview /usr/local/bin/tubepreview
-COPY --from=frontend --chown=10001:10001 /src/dist/ /app/web/
+COPY --from=frontend --chown=10001:10001 /src/frontend/dist/ /app/web/
 USER 10001:10001
 ENV TUBEPREVIEW_ADDR=0.0.0.0:8080 TUBEPREVIEW_DATA_DIR=/data TUBEPREVIEW_WEB_DIR=/app/web
 EXPOSE 8080

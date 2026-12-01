@@ -1,24 +1,51 @@
-name: CI / Delivery
+name: CI / Release
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main, 'feat/**', 'fix/**']
+    tags: ['v*']
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
-  group: tubepreview-${{{ github.workflow }}-${{{ github.ref }}
-  cancel-in-progress: ${{{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.ref_type == 'tag' && 'tubepreview-release' || format('tubepreview-ci-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && github.ref != 'refs/heads/main' }}
+
 jobs:
   verify:
-    name: Verify backend, frontend and container
+    name: Verify API, frontend, deployer and production image
+    if: github.event_name != 'push' || github.event.deleted == false
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.version.outputs.sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - id: version
+        name: Resolve immutable source and validate stable release tag
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [[ "$REF_TYPE" == tag ]]; then
+            [[ "$REF_NAME" =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
+            git merge-base --is-ancestor "$sha" origin/main
+            echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "image=tubepreview:$REF_NAME-${sha:0:12}" >> "$GITHUB_OUTPUT"
+            echo "version=$REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=tubepreview:ci" >> "$GITHUB_OUTPUT"
+            echo "version=ci" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
@@ -31,107 +58,128 @@ jobs:
         env:
           CGO_ENABLED: '1'
         run: |
-          test -f go.sum
-          test -z "$(gofmt -l cmd internal)"
+          test -z "$(gofmt -l cmd internal api)"
           go mod tidy
           git diff --exit-code -- go.mod go.sum
           go vet ./...
           go test -race -coverprofile=coverage.out ./...
-      - name: Frontend checks
+      - name: Validate OpenAPI and enforce contract coverage
+        run: |
+          python3 -m venv "$RUNNER_TEMP/openapi"
+          "$RUNNER_TEMP/openapi/bin/pip" install --disable-pip-version-check openapi-spec-validator==0.7.2 PyYAML==6.0.2
+          "$RUNNER_TEMP/openapi/bin/openapi-spec-validator" api/openapi/openapi.yaml
+          "$RUNNER_TEMP/openapi/bin/python" scripts/check-openapi.py
+      - name: Frontend checks and generated contract drift
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
+          npm run generate:api
+          git diff --exit-code -- src/api.generated.ts
+          git ls-files --error-unmatch src/api.generated.ts
           npm run typecheck
           npm run build
-      - name: Build and smoke-test production image
+      - name: Deployment checks and rollback simulation
         run: |
-          docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag tubepreview:ci .
-          docker run -d --name tubepreview-ci -p 127.0.0.1:18080:8080 tubepreview:ci
+          bash -n deploy/deployer.sh
+          bash -n deploy/package-release.sh
+          bash -n deploy/tests/deployer_test.sh
+          docker compose --env-file .env.example config --quiet
+          bash deploy/tests/deployer_test.sh
+      - name: Build and smoke-test production image
+        env:
+          IMAGE: ${{ steps.version.outputs.image }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SOURCE_SHA: ${{ steps.version.outputs.sha }}
+        run: |
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --tag "$IMAGE" .
+          docker run -d --name tubepreview-ci -p 127.0.0.1:18080:8080 "$IMAGE"
           trap 'docker logs tubepreview-ci; docker rm -f tubepreview-ci' EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18080/healthz; then break; fi
             sleep 2
           done
           curl -fsS http://127.0.0.1:18080/healthz | jq -e '.status == "ok"'
-          curl -fsS http://127.0.0.1:18080/ | grep -q '<title>TubePreview'
           curl -fsS http://127.0.0.1:18080/api/v1/config | jq -e '.experimental == false'
+          curl -fsS -o "$RUNNER_TEMP/index.html" http://127.0.0.1:18080/
+          grep -q '<title>TubePreview' "$RUNNER_TEMP/index.html"
+          curl -fsS -o "$RUNNER_TEMP/openapi.yaml" http://127.0.0.1:18080/api/openapi.yaml
+          cmp api/openapi/openapi.yaml "$RUNNER_TEMP/openapi.yaml"
+          curl -fsS -o "$RUNNER_TEMP/reference.html" http://127.0.0.1:18080/api/docs
+          grep -q 'api-reference@1.81.0' "$RUNNER_TEMP/reference.html"
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"input":"https://evil.example/"}' http://127.0.0.1:18080/api/v1/scans)" = 400
-
-      - name: Save tested release image
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: docker save tubepreview:ci | gzip -1 > tubepreview-image.tar.gz
+      - name: Package exact verified image
+        if: steps.version.outputs.tag != ''
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          SOURCE_SHA: ${{ steps.version.outputs.sha }}
+        run: bash deploy/package-release.sh "$GITHUB_REPOSITORY" tubepreview "$RELEASE_TAG" "$SOURCE_SHA" linux/amd64 release-assets
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: steps.version.outputs.tag != ''
         with:
-          name: tested-container
-          path: tubepreview-image.tar.gz
+          name: verified-release
+          path: release-assets/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
           compression-level: 0
 
   publish:
-    name: Publish immutable container
+    name: Publish stable release for server updater
     needs: verify
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref_type == 'tag' && needs.verify.outputs.tag != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     permissions:
-      contents: read
-      packages: write
-    outputs:
-      image: ${{{ steps.image.outputs.ref }}
-    steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: tested-container
-      - name: Publish the tested image to GHCR
-        id: image
-        env:
-          GHCR_TOKEN: ${{{ secrets.GITHUB_TOKEN }}
-        run: |
-          image="ghcr.io/${{GITHUB_REPOSITORY,,}"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker load -i tubepreview-image.tar.gz
-          docker tag tubepreview:ci "$image:sha-$GITHUB_SHA"
-          docker tag tubepreview:ci "$image:main"
-          docker push "$image:sha-$GITHUB_SHA" | tee push.log
-          digest="$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}).*/\1/p' push.log | tail -n 1)"
-          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-          docker push "$image:main"
-          echo "ref=$image@$digest" >> "$GITHUB_OUTPUT"
-          docker logout ghcr.io
-
-  deploy:
-    name: Deploy production
-    needs: publish
-    if: vars.DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: production
-    permissions:
-      contents: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+      RELEASE_SHA: ${{ needs.verify.outputs.sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ needs.verify.outputs.sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - name: Deploy exact tested image over pinned SSH
-        env:
-          IMAGE: ${{{ needs.publish.outputs.image }}
-          DEPLOY_HOST: ${{{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{{ secrets.DEPLOY_KNOWN_HOSTS }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: verified-release
+          path: release-assets
+      - name: Validate tag and publish complete immutable version
+        shell: bash
         run: |
           set -euo pipefail
-          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
-          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
-          [[ "$IMAGE" =~ ^ghcr\.io/0xdive/tubepreview@sha256:[a-f0-9]{64}$ ]]
-          umask 077
-          mkdir -p "$HOME/.ssh"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/tubepreview"
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          ssh_opts=(-i "$HOME/.ssh/tubepreview" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes)
-          target="$DEPLOY_USER@$DEPLOY_HOST"
-          scp "${{ssh_opts[@]}" compose.yaml "$target:/opt/tubepreview/compose.yaml.next"
-          scp "${{ssh_opts[@]}" deploy/deploy.sh "$target:/opt/tubepreview/deploy.sh.next"
-          ssh "${{ssh_opts[@]}" "$target" "cd /opt/tubepreview && sh deploy.sh.next '$IMAGE'"
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
+          [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$RELEASE_SHA"
+          git merge-base --is-ancestor "$RELEASE_SHA" origin/main
+          (cd release-assets && sha256sum --check SHA256SUMS-linux-amd64)
+          jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" --arg repo "$GITHUB_REPOSITORY" \
+            '.tag==$tag and .commit==$sha and .repository==$repo and .platform=="linux/amd64" and .schemaVersion==1' \
+            release-assets/release-linux-amd64.json >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | [.tag_name, .draft, .prerelease] | @tsv' > "$RUNNER_TEMP/releases.tsv"
+          existing="$(awk -F '\t' -v tag="$RELEASE_TAG" '$1==tag {print $2}' "$RUNNER_TEMP/releases.tsv")"
+          if [[ -n "$existing" && "$existing" != true ]]; then
+            echo 'Refusing to overwrite an already published version' >&2
+            exit 1
+          fi
+          latest="$(awk -F '\t' '$2=="false" && $3=="false" {print $1}' "$RUNNER_TEMP/releases.tsv" |
+            grep -E '^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$' | sort -V | tail -n 1 || true)"
+          if [[ -n "$latest" ]]; then
+            test "$latest" != "$RELEASE_TAG"
+            test "$(printf '%s\n%s\n' "$latest" "$RELEASE_TAG" | sort -V | tail -n 1)" = "$RELEASE_TAG"
+          fi
+          if [[ -z "$existing" ]]; then
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --target "$RELEASE_SHA" --draft --title "TubePreview $RELEASE_TAG" \
+              --generate-notes --notes "Verified Linux amd64 image. Source commit: $RELEASE_SHA."
+          fi
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$RELEASE_SHA"
+          gh release edit "$RELEASE_TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
