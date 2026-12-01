@@ -6,9 +6,9 @@ PYTHON ?= python3
 dev-backend:
 	go run ./cmd/server
 dev-frontend:
-	cd frontend && npm ci && npm run dev
+	cd frontend && bun install --frozen-lockfile && bun run --bun dev
 generate-api:
-	cd frontend && npm ci && npm run generate:api
+	cd frontend && bun install --frozen-lockfile && bun run --bun generate:api
 verify: check-go check-api check-frontend deploy-check
 
 check-go:
@@ -28,10 +28,11 @@ check-api:
 	"$(PYTHON)" scripts/check-openapi.py
 
 check-frontend:
-	cd frontend && npm ci --no-audit --no-fund && npm run generate:api
-	git ls-files --error-unmatch frontend/src/api.generated.ts
-	git diff --exit-code -- frontend/src/api.generated.ts
-	cd frontend && npm test && npm run typecheck && npm run build
+	cd frontend && bun install --frozen-lockfile && bun run --bun generate:api
+	git ls-files --error-unmatch frontend/src/generated
+	git diff --exit-code -- frontend/src/generated
+	test -z "$$(git ls-files --others --exclude-standard -- frontend/src/generated)"
+	cd frontend && bun test && bun run --bun typecheck && bun run --bun build
 deploy-check:
 	bash -n deploy/publish-image.sh
 	bash -n deploy/tests/wud-rollout.sh

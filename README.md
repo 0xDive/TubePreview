@@ -28,7 +28,7 @@ A named Docker volume holds the SQLite database and downloaded images. Stop the 
 
 ## Development
 
-Install Go, a C compiler for SQLite, Node.js 24, and GNU Make. Run `make dev-backend` and `make dev-frontend` in separate terminals. Vite proxies API requests to the backend on port 8080.
+Install Go, a C compiler for SQLite, Bun 1.4.5, and GNU Make. Run `make dev-backend` and `make dev-frontend` in separate terminals. Vite proxies API requests to the backend on port 8080.
 
 | Task | Resource |
 | --- | --- |

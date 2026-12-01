@@ -93,4 +93,4 @@ Search cards require a target video ID and valid artwork before pairing a title 
 |---|---|
 | Startup, configuration and logs | `cmd/server` configures structured logging and reads process settings. The scan service reports lifecycle events by scan ID. Provider network errors are sanitized in the YouTube client and the Data API visit records a redacted URL. |
 | Public and authenticated routes | The deployment Nginx template owns authentication and TLS. The application marks private routes for crawler exclusion. The public homepage embeds its guide as HTML. |
-| Dependencies and toolchain | Go module checksums and the npm lockfile pin application dependencies. Make defines application checks, CI provisions tools and the release workflow verifies the built image. |
+| Dependencies and toolchain | Go module checksums and the Bun lockfile pin application dependencies. Make defines application checks, CI provisions tools and the release workflow verifies the built image. |
