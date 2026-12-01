@@ -9,12 +9,12 @@ Status: implementation in progress; first isolated branch, not a production rele
 - [x] Vue gallery, metadata, diagnostics, history, cancel and JSON export.
 - [x] Deterministic parser, asset, storage, lifecycle and HTTP validation tests authored.
 - [x] Container, CI, GHCR publishing and opt-in SSH deployment definitions.
-- [ ] Normalize source and generate verified dependency lockfiles on GitHub runner.
+- [x] Normalize source and generate dependency lockfiles on GitHub runner (commit 4c5e8cff8a472dfe0af0b689a980eb0ff2a3d2db).
 - [ ] Observe successful CI, race tests, frontend build and container smoke test.
 - [ ] Run authorized live research on known localized and alternative-thumbnail videos.
 - [ ] Confirm reverse proxy authentication, DNS, production host and deployment secrets.
 - [ ] Implement remaining MVP gates in BACKLOG.md.
 
-No live upstream validation has been completed in the development environment. The GitHub connector provides isolated feature-branch writes; direct network access to clone/install from this sandbox is unavailable. The bootstrap workflow exists solely to produce checked-in lockfiles and gofmt normalization; remove it after the bootstrap commit.
+No live upstream validation has been completed in the development environment. The GitHub connector provides isolated feature-branch writes; direct network access to clone/install from this sandbox is unavailable. The temporary bootstrap workflow generated checked-in lockfiles and normalized Go code; it is now removed.
 
 Current dependency list: Go sqlite3 driver and WebP decoder; Vue, Vite, TypeScript and Vue typechecker. No parallel runtime stack. Build and delivery are defined but must not be described as passing until the corresponding workflow is observed.
