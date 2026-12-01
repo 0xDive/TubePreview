@@ -1,0 +1,12 @@
+.git
+.github
+data
+frontend/node_modules
+frontend/dist
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+bin
+docs
