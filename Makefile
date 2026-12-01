@@ -15,10 +15,10 @@ verify:
 	cd frontend && npm ci && npm run generate:api && git diff --exit-code -- src/api.generated.ts && npm run typecheck && npm run build
 	$(MAKE) deploy-check
 deploy-check:
-	bash -n deploy/deployer.sh
-	bash -n deploy/package-release.sh
-	bash deploy/tests/deployer_test.sh
+	bash -n deploy/publish-image.sh
+	bash -n deploy/tests/wud-rollout.sh
 	docker compose --env-file .env.example config --quiet
+	docker compose -f deploy/compose.yaml --env-file .env.example config --quiet
 build:
 	docker compose build
 format:

@@ -8,6 +8,8 @@ services:
       - /opt/tubepreview:/opt/tubepreview
       - state:/store
     environment:
+      WUD_AUTH_ADMIN_USER: admin
+      WUD_AUTH_ADMIN_PASSWORD: ${WUD_AUTH_ADMIN_PASSWORD:?Set a unique WUD bootstrap password}
       WUD_SERVER_ENABLED: "false"
       WUD_WATCHER_LOCAL_CRON: "*/2 * * * *"
       WUD_WATCHER_LOCAL_WATCHBYDEFAULT: "false"
@@ -18,7 +20,9 @@ services:
       WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_ROLLBACKWINDOW: "90000"
       WUD_TRIGGER_NTFY_DEPLOY_URL: ${NTFY_URL:?Set your notification server}
       WUD_TRIGGER_NTFY_DEPLOY_TOPIC: ${NTFY_TOPIC:?Set the deployment topic}
-      WUD_TRIGGER_NTFY_DEPLOY_EVENTS: success,failure,rollback
+      WUD_TRIGGER_NTFY_DEPLOY_EVENTS: available,success,failure,rollback
+      WUD_TRIGGER_NTFY_DEPLOY_SIMPLETITLE: 'Update available for $${container.name}'
+      WUD_TRIGGER_NTFY_DEPLOY_SIMPLEBODY: 'Candidate $${container.updateKind.localValue} -> $${container.updateKind.remoteValue}'
       WUD_TRIGGER_NTFY_DEPLOY_SUCCESSBODY: '$${container.name} deployed $${container.updateKind.localValue} -> $${container.updateKind.remoteValue}'
       WUD_TRIGGER_NTFY_DEPLOY_FAILUREBODY: '$${container.name} update failed: $${container.updateKind.localValue} -> $${container.updateKind.remoteValue}'
     env_file:

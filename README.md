@@ -31,9 +31,9 @@ Experimental providers are disabled by default. Set `TUBEPREVIEW_EXPERIMENTAL=tr
 
 ## CI / CD
 
-Branch/PR CI verifies formatting, dependencies, Go tests and architecture boundaries, OpenAPI, generated frontend types, TypeScript, Compose, deployer transition tests and production container HTTP smoke checks.
+Branch and PR checks cover Go, Vue, OpenAPI, production HTTP endpoints and a WUD rollout drill with a local Docker registry. A stable tag on a commit reachable from main publishes the smoke-tested Linux amd64 image to GHCR. The Actions summary records its digest.
 
-Production changes only after a stable `vX.Y.Z` tag on main produces a complete GitHub Release. CI packages the exact smoke-tested linux/amd64 image with a manifest and checksums. The universal host-side updater checks published releases on a systemd timer and supports explicit version pinning, health-checked updates and rollback. No registry or incoming SSH from CI is required.
+A shared WUD instance on the VPS updates explicitly enrolled Compose services, waits for Docker health, and reports success, failure and rollback through ntfy. SQLite and images stay on the existing data volume.
 
 [Full production setup, release, version control and rollback](docs/DEPLOYMENT.md)
 

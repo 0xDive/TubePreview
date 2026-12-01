@@ -12,6 +12,8 @@ mkdir -p "$fixture"/{app,wud}
 sed "s|ghcr.io/0xdive/tubepreview|$repo|" "$root/deploy/compose.yaml" > "$fixture/app/compose.yaml"
 cp "$root/deploy/wud/compose.yaml" "$fixture/wud/compose.yaml"
 export TUBEPREVIEW_PORT=18081 NTFY_URL=http://127.0.0.1:18182 NTFY_TOPIC=drill
+WUD_AUTH_ADMIN_PASSWORD=$(openssl rand -hex 32)
+export WUD_AUTH_ADMIN_PASSWORD
 touch "$fixture/wud/.env"
 cat > "$fixture/wud/test.yaml" <<EOF
 services:
@@ -81,10 +83,12 @@ docker run --rm --user 10001:10001 -v tubepreview-drill_data:/data python:3.13-a
   'import sqlite3,json; db=sqlite3.connect("/data/tubepreview.db"); db.execute("INSERT INTO scans VALUES(?,?,?)",("drill","0",json.dumps({"id":"drill"}))); db.commit()'
 healthy v0.1.0
 "${agent[@]}" up -d
+wait_for enough_polls 1
 publish v0.1.1
 wait_for healthy v0.1.1
 wait_for grep -Fq 'deployed v0.1.0 -> v0.1.1' "$fixture/events"
 publish v0.1.2
+wait_for grep -Fq 'Candidate v0.1.1 -> v0.1.2' "$fixture/events"
 wait_for grep -iq 'rolled back' "$fixture/events"
 wait_for healthy v0.1.1
 cid=$("${app[@]}" ps -q app)
