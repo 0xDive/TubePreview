@@ -1,0 +1,57 @@
+package youtube
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+var videoID = regexp.MustCompile("^[A-Za-z0-9_-]{11}$")
+var localeID = regexp.MustCompile("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$")
+
+//go:embed locales.json
+var localeJSON []byte
+
+func Locales() []string {
+	var values []string
+	if err := json.Unmarshal(localeJSON, &values); err != nil { panic(err) }
+	return values
+}
+
+func ValidID(id string) bool { return videoID.MatchString(id) }
+
+func ParseVideoID(input string) (string, error) {
+	input = strings.TrimSpace(input)
+	if ValidID(input) { return input, nil }
+	if len(input) > 2048 { return "", errors.New("input is too long") }
+	u, err := url.Parse(input)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.Port() != "" || u.Opaque != "" {
+		return "", errors.New("enter a YouTube video URL or an 11-character video ID")
+	}
+	host := strings.ToLower(u.Hostname())
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	var id string
+	switch host {
+	case "youtu.be":
+		if len(parts) == 1 { id = parts[0] }
+	case "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com":
+		if u.Path == "/watch" { id = u.Query().Get("v") }
+		if len(parts) == 2 && slices.Contains([]string{"shorts","live","embed"},parts[0]) { id = parts[1] }
+	}
+	if !ValidID(id) { return "", errors.New("unsupported YouTube video URL") }
+	return id,nil
+}
+
+func ValidateLocales(values []string) ([]string,error) {
+	if len(values)>100 { return nil,errors.New("at most 100 locales per scan") }
+	result:=make([]string,0,len(values))
+	for _,v:=range values {
+		if !localeID.MatchString(v) { return nil,errors.New("invalid locale code") }
+		if !slices.Contains(result,v) { result=append(result,v) }
+	}
+	return result,nil
+}

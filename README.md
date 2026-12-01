@@ -4,4 +4,6 @@ Self-hosted YouTube thumbnail and metadata inspector by GoDive.
 
 Target: https://tubepreview.godive.dev
 
-Development begins on an isolated feature branch. See the implementation pull request for setup and verification.
+Foundation branch: standard CDN previews, experimental localization and alternate thumbnail candidates, optional Data API metadata, SQLite snapshots and content-addressed image storage. The UI and delivery pipeline are part of this branch.
+
+This is observational discovery, not an exhaustive listing of uploaded images or proof of active A/B experiments.
