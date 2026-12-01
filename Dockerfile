@@ -18,7 +18,7 @@ COPY internal/ ./internal/
 COPY api/ ./api/
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/tubepreview ./cmd/server
 
-FROM alpine:3.23
+FROM alpine:3.24
 RUN apk add --no-cache ca-certificates && \
     addgroup -S -g 10001 tubepreview && adduser -S -D -H -u 10001 -G tubepreview tubepreview && \
     mkdir -p /app/web /data && chown -R 10001:10001 /app /data
