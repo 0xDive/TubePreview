@@ -8,9 +8,10 @@ Status: implementation in progress; first isolated branch, not a production rele
 - [x] Optional official Data API, experimental watch-page and search-card metadata parsing.
 - [x] Vue gallery, metadata, diagnostics, history, cancel and JSON export.
 - [x] Deterministic parser, asset, storage, lifecycle and HTTP validation tests authored.
-- [x] Container, CI, GHCR publishing and opt-in SSH deployment definitions.
+- [x] Container, CI, GHCR publishing of the exact smoke-tested image and opt-in SSH deployment definitions.
 - [x] Normalize source and generate dependency lockfiles on GitHub runner (commit 4c5e8cff8a472dfe0af0b689a980eb0ff2a3d2db).
-- [ ] Observe successful CI, race tests, frontend build and container smoke test.
+- [x] Local isolated-worktree verification of exact input.go and locales.json source blobs: URL parser and locale catalog tests passed under go test -race.
+- [ ] Observe successful full CI, race tests, frontend build and container smoke test. GitHub has not returned the final workflow status through the connected interface.
 - [ ] Run authorized live research on known localized and alternative-thumbnail videos.
 - [ ] Confirm reverse proxy authentication, DNS, production host and deployment secrets.
 - [ ] Implement remaining MVP gates in BACKLOG.md.
