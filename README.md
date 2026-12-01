@@ -36,5 +36,4 @@ Install Go, a C compiler for SQLite, Node.js 24, and GNU Make. Run `make dev-bac
 | Update the API contract | Run `make generate-api` to regenerate the TypeScript bindings |
 | Check a change | Run `make verify` with Docker and Python with PyYAML and openapi-spec-validator installed |
 | Release or roll back with WUD | [Operations guide](docs/DEPLOYMENT.md) |
-| Understand discovery and storage | [Architecture](docs/ARCHITECTURE.md) · [Research](docs/RESEARCH.md) |
-| Contribute | [Project guidelines](AGENTS.md) · [Progress](docs/PROGRESS.md) · [Backlog](docs/BACKLOG.md) |
+| Understand discovery and storage | [Architecture](docs/ARCHITECTURE.md) |
