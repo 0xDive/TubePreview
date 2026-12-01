@@ -1,0 +1,50 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      race:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tubepreview-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Go, OpenAPI and Vue
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Go checks
+        env:
+          CGO_ENABLED: '1'
+          RACE: ${{ inputs.race || false }}
+        run: make check-go
+      - name: Validate OpenAPI and enforce contract coverage
+        run: |
+          python3 -m venv "$RUNNER_TEMP/openapi"
+          "$RUNNER_TEMP/openapi/bin/pip" install --disable-pip-version-check openapi-spec-validator==0.7.2 PyYAML==6.0.2
+          make check-api PYTHON="$RUNNER_TEMP/openapi/bin/python"
+      - name: Frontend checks and generated contract drift
+        run: make check-frontend
+      - name: Validate deployment configuration
+        run: make deploy-check

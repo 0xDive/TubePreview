@@ -1,0 +1,27 @@
+{
+  "name": "tubepreview-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview",
+    "generate:api": "openapi-typescript ../api/openapi/openapi.yaml -o src/api.generated.ts"
+  },
+  "dependencies": {
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.11",
+    "typescript": "5.9.3",
+    "vite": "8.4.0",
+    "vue-tsc": "3.3.14",
+    "openapi-typescript": "7.13.0"
+  }
+}

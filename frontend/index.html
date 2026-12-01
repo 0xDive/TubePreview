@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru" data-size="__PREVIEW_SIZE__">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141613">
+  <title data-copy="Превью и теги YouTube">TubePreview | Превью и теги YouTube</title>
+  <meta name="description" content="Получите превью и теги видео YouTube по ссылке или ID. Скачайте найденные обложки в доступном разрешении и скопируйте теги." data-copy="Получите превью и теги видео YouTube по ссылке или ID. Скачайте найденные обложки в доступном разрешении и скопируйте теги." data-attr="content">
+  <link rel="canonical" href="__SITE_ORIGIN__/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:title" content="TubePreview | Превью и теги YouTube">
+  <meta property="og:description" content="Поиск и скачивание обложек YouTube. Все теги, которые вернул YouTube, в одном списке." data-copy="Поиск и скачивание обложек YouTube. Все теги, которые вернул YouTube, в одном списке." data-attr="content">
+  <meta property="og:url" content="__SITE_ORIGIN__/">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body class="landing">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/"><img src="/mark.svg" width="32" height="32" alt="">TubePreview</a>
+      <button id="language-switch" class="text-button" type="button">English</button>
+    </div>
+  </header>
+  <main class="wrap landing-main">
+    <section class="home-search" id="search" aria-labelledby="home-title">
+      <div class="search-intro">
+        <h1 id="home-title" data-copy="Превью и теги YouTube">Превью и теги YouTube</h1>
+        <p data-copy="Вставьте ссылку на ролик, чтобы скачать найденные обложки и скопировать теги видео.">Вставьте ссылку на ролик, чтобы скачать найденные обложки и скопировать теги видео.</p>
+        <form class="search-bar" id="lookup" action="/studio/" method="get">
+          <div class="search-fields">
+            <label class="sr-only" for="video-link" data-copy="Ссылка на YouTube или ID видео">Ссылка на YouTube или ID видео</label>
+            <input id="video-link" name="v" placeholder="Ссылка на YouTube или ID видео" data-copy="Ссылка на YouTube или ID видео" data-attr="placeholder" required maxlength="2048" spellcheck="false" autocomplete="off">
+            <button class="primary" data-copy="Найти">Найти</button>
+          </div>
+          <label class="language-option"><input type="checkbox" name="all" value="1"> <span data-copy="Все превью">Все превью</span></label>
+        </form>
+      </div>
+      <aside class="link-formats" aria-labelledby="formats-title">
+        <h2 id="formats-title" data-copy="Какие ссылки подойдут">Какие ссылки подойдут</h2>
+        <dl>
+          <div><dt data-copy="Видео">Видео</dt><dd><code>youtube.com/watch?v=…</code></dd></div>
+          <div><dt data-copy="Короткая ссылка">Короткая ссылка</dt><dd><code>youtu.be/…</code></dd></div>
+          <div><dt>Shorts</dt><dd><code>youtube.com/shorts/…</code></dd></div>
+        </dl>
+        <p data-copy="Можно вставить и сам ID видео из 11 символов.">Можно вставить и сам ID видео из 11 символов.</p>
+      </aside>
+    </section>
+    <section class="guide" id="guide" aria-labelledby="guide-title">
+      <h2 id="guide-title" data-copy="Что будет в результате">Что будет в результате</h2>
+      <div class="guide-content">
+        <div>
+          <h3 data-copy="Превью">Превью</h3>
+          <p data-copy="Размер и варианты">Основная обложка, языковые версии и другие варианты, которые удастся найти. В выдачу попадают обложки размером __PREVIEW_SIZE__.</p>
+        </div>
+        <div>
+          <h3 data-copy="Теги видео">Теги видео</h3>
+          <p data-copy="YouTube может отдавать ключевые слова ролика. Они собраны в один список с кнопкой для копирования. Хештеги из названия или описания сюда не входят.">YouTube может отдавать ключевые слова ролика. Они собраны в один список с кнопкой для копирования. Хештеги из названия или описания сюда не входят.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <!-- site-footer -->
+  <script type="module" src="/src/home.ts"></script>
+</body>
+</html>
