@@ -1,0 +1,124 @@
+name: CI / Delivery
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tubepreview-${{{ github.workflow }}-${{{ github.ref }}
+  cancel-in-progress: ${{{ github.ref != 'refs/heads/main' }}
+jobs:
+  verify:
+    name: Verify backend, frontend and container
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Go checks
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          test -f go.sum
+          test -z "$(gofmt -l cmd internal)"
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+          go vet ./...
+          go test -race -coverprofile=coverage.out ./...
+      - name: Frontend checks
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+      - name: Build and smoke-test production image
+        run: |
+          docker build --tag tubepreview:ci .
+          docker run -d --name tubepreview-ci -p 127.0.0.1:18080:8080 tubepreview:ci
+          trap 'docker logs tubepreview-ci; docker rm -f tubepreview-ci' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18080/healthz | jq -e '.status == "ok"'
+          curl -fsS http://127.0.0.1:18080/ | grep -q '<title>TubePreview'
+          curl -fsS http://127.0.0.1:18080/api/v1/config | jq -e '.experimental == false'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{"input":"https://evil.example/"}' http://127.0.0.1:18080/api/v1/scans)" = 400
+
+  publish:
+    name: Publish immutable container
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{{ steps.image.outputs.ref }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build and publish to GHCR
+        id: image
+        env:
+          GHCR_TOKEN: ${{{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${{GITHUB_REPOSITORY,,}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform linux/amd64 --push \
+            --tag "$image:sha-$GITHUB_SHA" --tag "$image:main" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --metadata-file image-metadata.json .
+          digest="$(jq -er '."containerimage.digest"' image-metadata.json)"
+          echo "ref=$image@$digest" >> "$GITHUB_OUTPUT"
+          docker logout ghcr.io
+
+  deploy:
+    name: Deploy production
+    needs: publish
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Deploy exact tested image over pinned SSH
+        env:
+          IMAGE: ${{{ needs.publish.outputs.image }}
+          DEPLOY_HOST: ${{{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$IMAGE" =~ ^ghcr\.io/0xdive/tubepreview@sha256:[a-f0-9]{64}$ ]]
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/tubepreview"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          ssh_opts=(-i "$HOME/.ssh/tubepreview" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes)
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          scp "${{ssh_opts[@]}" compose.yaml "$target:/opt/tubepreview/compose.yaml.next"
+          scp "${{ssh_opts[@]}" deploy/deploy.sh "$target:/opt/tubepreview/deploy.sh.next"
+          ssh "${{ssh_opts[@]}" "$target" "cd /opt/tubepreview && sh deploy.sh.next '$IMAGE'"
