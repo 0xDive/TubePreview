@@ -1,0 +1,12 @@
+{
+  "repository": "0xDive/TubePreview",
+  "imageRepository": "tubepreview",
+  "platform": "linux/amd64",
+  "composeFile": "/opt/tubepreview/compose.yaml",
+  "envFile": "/opt/tubepreview/.env",
+  "project": "tubepreview",
+  "service": "app",
+  "imageVariable": "TUBEPREVIEW_IMAGE",
+  "healthUrl": "http://127.0.0.1:8081/healthz",
+  "waitSeconds": 90
+}
