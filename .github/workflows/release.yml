@@ -69,7 +69,7 @@ jobs:
           curl -fsS http://127.0.0.1:18080/healthz | jq -e '.status == "ok"'
           curl -fsS http://127.0.0.1:18080/api/v1/config | jq -e '.experimental == false'
           curl -fsS -o "$RUNNER_TEMP/index.html" http://127.0.0.1:18080/
-          grep -q '<title>TubePreview' "$RUNNER_TEMP/index.html"
+          grep -Eq '<title([[:space:]][^>]*)?>TubePreview' "$RUNNER_TEMP/index.html"
           grep -q 'rel="canonical"' "$RUNNER_TEMP/index.html"
           grep -q '<h1' "$RUNNER_TEMP/index.html"
           curl -fsS http://127.0.0.1:18080/robots.txt | grep -q 'Sitemap: https://'
