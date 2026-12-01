@@ -43,11 +43,11 @@ function exportReport() {
   const blob = new Blob([JSON.stringify(current.value, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
-  a.href = url; a.download = `tubepreview-${{current.value.videoId}.json`; a.click()
+  a.href = url; a.download = `tubepreview-${current.value.videoId}.json`; a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 function describe(p: Probe) {
-  return [p.requestedLocale, p.requestedRegion, p.observedLocale && `→ ${{p.observedLocale}`].filter(Boolean).join(' · ') || 'default'
+  return [p.requestedLocale, p.requestedRegion, p.observedLocale && `→ ${p.observedLocale}`].filter(Boolean).join(' · ') || 'default'
 }
 function selectHistory(id: string) { tab.value = 'images'; void open(id) }
 </script>
@@ -55,6 +55,7 @@ function selectHistory(id: string) { tab.value = 'images'; void open(id) }
 <template>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">▶</span><strong>TubePreview<span class="brand-dot">.</span></strong><span class="byline">by GoDive</span></div>
+    <a class="button ghost" href="/api/docs">API</a>
     <div class="top-status"><span class="status-dot" :class="{ online: config !== null }"></span>{{ config ? 'Self-hosted' : 'Подключение' }}</div>
   </header>
 

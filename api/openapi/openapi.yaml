@@ -1,0 +1,379 @@
+openapi: 3.1.0
+info:
+  title: TubePreview API
+  version: 1.0.0
+  description: |
+    ## TubePreview by GoDive
+
+    API для анализа публичных YouTube-видео: обложки, языковые версии,
+    альтернативные варианты, заголовки, описания и SEO-теги.
+
+    - Сканирование выполняется асинхронно. POST возвращает снимок задания,
+      последующие GET и SSE используют тот же формат Scan.
+    - Результаты — наблюдения, а не исчерпывающий каталог YouTube.
+      Номер custom_N не доказывает активный A/B-тест.
+    - requestedLocale и observedLocale — разные понятия; отсутствие данных
+      не означает отсутствие локализации.
+    - Все даты снимков передаются в UTC (RFC 3339).
+    - Экземпляр предназначен для личного использования. Production reverse proxy
+      должен защищать приложение целиком через HTTPS и авторизацию.
+      Сам Go API не управляет пользовательскими сессиями.
+servers:
+  - url: /
+    description: Текущий origin
+tags:
+  - name: System
+    description: Состояние и возможности экземпляра
+  - name: Scans
+    description: Жизненный цикл задания и метаданные
+  - name: Assets
+    description: Проверенные локальные файлы изображений
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      tags: [System]
+      summary: Проверить готовность приложения и SQLite
+      responses:
+        '200':
+          description: Хранилище доступно.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, const: ok}
+              example: {status: ok}
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/v1/config:
+    get:
+      operationId: getConfig
+      tags: [System]
+      summary: Получить каталог языков и возможности сканирования
+      responses:
+        '200':
+          description: Конфигурация без секретов.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Config'
+              example:
+                locales: [en, en-US, ja, es, ru]
+                experimental: false
+                hasAPIKey: false
+  /api/v1/scans:
+    post:
+      operationId: createScan
+      tags: [Scans]
+      summary: Запустить анализ YouTube-видео
+      description: Разрешено одно активное задание на экземпляр. Пустой список локалей означает автоматический выбор; режим deep используется по умолчанию.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScanRequest'
+            examples:
+              deep:
+                summary: Глубокое сканирование
+                value:
+                  input: 'https://youtu.be/dQw4w9WgXcQ'
+                  mode: deep
+                  locales: [en-US, ja, es]
+              quick:
+                summary: Быстрая проверка
+                value: {input: dQw4w9WgXcQ, mode: quick}
+      responses:
+        '202':
+          description: Задание принято.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          description: Другое задание уже выполняется.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {error: another scan is running}
+    get:
+      operationId: listScans
+      tags: [Scans]
+      summary: Получить историю сканирований
+      description: До 20 сохранённых снимков и текущие несохранённые задания, если они есть.
+      responses:
+        '200':
+          description: История.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Scan'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/v1/scans/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ScanID'
+    get:
+      operationId: getScan
+      tags: [Scans]
+      summary: Получить актуальный снимок задания
+      responses:
+        '200':
+          description: Текущее состояние.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/v1/scans/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/ScanID'
+    post:
+      operationId: cancelScan
+      tags: [Scans]
+      summary: Запросить отмену активного задания
+      description: Ответ 202 означает запрос на отмену, а не завершённую отмену. Дождитесь терминального снимка.
+      responses:
+        '202':
+          description: Отмена запрошена.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelResponse'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/v1/scans/{id}/events:
+    parameters:
+      - $ref: '#/components/parameters/ScanID'
+    get:
+      operationId: streamScan
+      tags: [Scans]
+      summary: Подписаться на обновления состояния (SSE)
+      description: |
+        Поток отправляет сообщения data с JSON-снимком Scan и закрывается
+        при терминальном состоянии. При разрыве соединения клиент может повторить
+        GET /api/v1/scans/{id}. Не путайте planned/attempted с числом реальных
+        обложек или полнотой обнаружения.
+      responses:
+        '200':
+          description: Поток Server-Sent Events.
+          headers:
+            Cache-Control:
+              schema: {type: string, example: 'no-cache, no-transform'}
+            X-Accel-Buffering:
+              schema: {type: string, const: 'no'}
+          content:
+            text/event-stream:
+              schema: {type: string}
+              x-event-schema:
+                $ref: '#/components/schemas/Scan'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/v1/assets/{sha}:
+    parameters:
+      - name: sha
+        in: path
+        required: true
+        description: SHA-256 исходных байтов изображения.
+        schema:
+          $ref: '#/components/schemas/SHA256'
+    get:
+      operationId: getAsset
+      tags: [Assets]
+      summary: Скачать ранее проверенное изображение
+      description: Возвращает исходный файл без преобразования. Поддерживаются HTTP Range и условные запросы. Произвольные внешние URL не принимаются.
+      responses:
+        '200':
+          $ref: '#/components/responses/Image'
+        '206':
+          $ref: '#/components/responses/Image'
+        '304':
+          description: Файл не изменился.
+        '404':
+          $ref: '#/components/responses/Error'
+        '412':
+          description: Условие HTTP-запроса не выполнено.
+        '416':
+          description: Диапазон байтов недоступен.
+components:
+  parameters:
+    ScanID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-f0-9]{32}$'}
+  responses:
+    Error:
+      description: Запрос не выполнен.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Image:
+      description: Изображение в исходном формате или запрошенная часть файла.
+      content:
+        image/jpeg:
+          schema: {type: string, format: binary}
+        image/png:
+          schema: {type: string, format: binary}
+        image/webp:
+          schema: {type: string, format: binary}
+  schemas:
+    SHA256:
+      type: string
+      pattern: '^[a-f0-9]{64}$'
+    Locale:
+      type: string
+      pattern: '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$'
+    Mode:
+      type: string
+      enum: [quick, deep]
+    ScanState:
+      type: string
+      enum: [queued, running, completed, partial, failed, canceled]
+    ScanRequest:
+      type: object
+      additionalProperties: false
+      required: [input]
+      properties:
+        input:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: YouTube URL или Video ID из 11 символов.
+        mode:
+          $ref: '#/components/schemas/Mode'
+          default: deep
+        locales:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Locale'
+    Config:
+      type: object
+      required: [locales, experimental, hasAPIKey]
+      properties:
+        locales:
+          type: array
+          items:
+            $ref: '#/components/schemas/Locale'
+        experimental: {type: boolean}
+        hasAPIKey: {type: boolean}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+    CancelResponse:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, const: canceling}
+    Scan:
+      type: object
+      required: [id, videoId, mode, state, createdAt, updatedAt, budget, attempted, planned, probes, metadata, warnings]
+      properties:
+        id: {type: string, pattern: '^[a-f0-9]{32}$'}
+        videoId: {type: string, pattern: '^[A-Za-z0-9_-]{11}$'}
+        mode:
+          $ref: '#/components/schemas/Mode'
+        state:
+          $ref: '#/components/schemas/ScanState'
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        budget: {type: integer, minimum: 0}
+        attempted: {type: integer, minimum: 0}
+        planned: {type: integer, minimum: 0}
+        probes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Probe'
+        metadata:
+          type: array
+          items:
+            $ref: '#/components/schemas/Metadata'
+        warnings:
+          type: array
+          items: {type: string}
+    Asset:
+      type: object
+      required: [sha256, pixelSha256, width, height, mime, bytes]
+      properties:
+        sha256:
+          $ref: '#/components/schemas/SHA256'
+        pixelSha256:
+          $ref: '#/components/schemas/SHA256'
+        width: {type: integer, minimum: 1}
+        height: {type: integer, minimum: 1}
+        mime: {type: string, enum: [image/jpeg, image/png, image/webp]}
+        bytes: {type: integer, minimum: 1}
+    Probe:
+      type: object
+      required: [provider, url, outcome, elapsedMs]
+      properties:
+        provider: {type: string}
+        url: {type: string, format: uri}
+        requestedLocale: {type: string}
+        observedLocale: {type: string}
+        requestedRegion: {type: string}
+        kind:
+          type: string
+          enum: [default, localized, custom_variant, generated_frame]
+        variant: {type: integer, minimum: 1}
+        outcome:
+          type: string
+          enum: [ok, not_found, blocked, skipped_cooldown, unavailable, invalid_image, error, storage_limit]
+        httpStatus: {type: integer, minimum: 100, maximum: 599}
+        elapsedMs: {type: integer, format: int64, minimum: 0}
+        note: {type: string}
+        asset:
+          $ref: '#/components/schemas/Asset'
+    Translation:
+      type: object
+      required: [title, description]
+      properties:
+        title: {type: string}
+        description: {type: string}
+    Metadata:
+      type: object
+      required: [provider, tags]
+      properties:
+        provider: {type: string}
+        requestedLocale: {type: string}
+        requestedRegion: {type: string}
+        title: {type: string}
+        description: {type: string}
+        channelId: {type: string}
+        channelTitle: {type: string}
+        publishedAt: {type: string}
+        duration: {type: string}
+        tags:
+          type: [array, 'null']
+          items: {type: string}
+          description: null означает, что источник не вернул теги; пустой массив — возвращённый пустой набор.
+        translations:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Translation'
+        thumbnailUrls:
+          type: array
+          items: {type: string, format: uri}
+          description: Полные URL обложок, наблюдавшихся вместе с заголовком в карточке видео.

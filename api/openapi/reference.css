@@ -1,0 +1,7 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101115; color: #eef0f4; }
+body { margin: 0; }
+.docs-header { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 14px 24px; background: #181a20; border-bottom: 1px solid #2e323a; }
+.docs-header a { color: #eef0f4; text-decoration: none; font-weight: 650; }
+.docs-header a:last-child { color: #ff625d; font-size: .85rem; }
+.docs-fallback { padding: 24px; color: #cbd0d9; }
+.docs-fallback a { color: #ff8e88; }

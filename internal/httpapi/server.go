@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/0xDive/TubePreview/api/openapi"
 	"github.com/0xDive/TubePreview/internal/domain"
 	"github.com/0xDive/TubePreview/internal/scan"
 	"github.com/0xDive/TubePreview/internal/store"
@@ -18,6 +19,10 @@ import (
 
 func New(s *scan.Service, db *store.Store, web http.FileSystem, experimental, hasAPIKey bool) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/openapi.yaml", openapi.File("openapi.yaml"))
+	mux.HandleFunc("GET /api/docs", openapi.File("reference.html"))
+	mux.HandleFunc("GET /api/docs/reference.js", openapi.File("reference.js"))
+	mux.HandleFunc("GET /api/docs/reference.css", openapi.File("reference.css"))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
 			problem(w, 503, "database_unavailable")

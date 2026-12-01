@@ -3,7 +3,8 @@ WORKDIR /src
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npm run typecheck && npm run build
+COPY api/openapi/openapi.yaml /api/openapi/openapi.yaml
+RUN npm run generate:api && npm run typecheck && npm run build
 
 FROM golang:1.26-alpine AS backend
 RUN apk add --no-cache build-base
@@ -12,6 +13,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
+COPY api/ ./api/
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/tubepreview ./cmd/server
 
 FROM alpine:3.23

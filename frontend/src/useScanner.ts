@@ -54,7 +54,7 @@ export function useScanner() {
         notice.value = ''
       } catch (e) {
         if (token !== generation) return
-        notice.value = `Связь потеряна: ${{message(e)}. Повторяем подключение.`
+        notice.value = `Связь потеряна: ${message(e)}. Повторяем подключение.`
       }
       if (token === generation) timer = setTimeout(() => { void poll() }, 1500)
     }
