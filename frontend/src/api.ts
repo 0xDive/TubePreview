@@ -1,14 +1,7 @@
 import { locale } from './i18n'
 // Generated schema types are the only frontend wire definitions.
-import type { components } from './api.generated'
-
-export type ScanState = components['schemas']['ScanState']
-export type Asset = components['schemas']['Asset']
-export type Probe = components['schemas']['Probe']
-export type Scan = components['schemas']['DisplayScan']
-type ScanRequest = components['schemas']['ScanRequest']
-type CancelResponse = components['schemas']['CancelResponse']
-type APIError = components['schemas']['Error']
+import type { CancelResponse, Config, DisplayScan as Scan, Error as APIError, ScanRequest, ScanState } from './generated'
+export type { DisplayScan as Scan } from './generated'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
@@ -23,7 +16,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   history: (signal: AbortSignal) => request<Scan[]>('/scans?view=display', { signal }),
   get: (id: string, signal: AbortSignal) => request<Scan>(`/scans/${encodeURIComponent(id)}?view=display`, { signal }),
-  config: (signal: AbortSignal) => request<components['schemas']['Config']>('/config', { signal }),
+  config: (signal: AbortSignal) => request<Config>('/config', { signal }),
   start: (input: string, locales: string[] | undefined, signal: AbortSignal) =>
     request<Scan>('/scans?view=display', {
       method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
