@@ -68,9 +68,21 @@ func Display(s Scan) DisplayScan {
 			}
 		}
 	}
+	// Older reports can contain several renditions of a numbered card.
+	best := make(map[CoverLabel]Asset)
+	for _, p := range s.Probes {
+		if p.Variant == 0 || p.Asset == nil || (!p.Asset.IsPreviewSize() && !isCardRendition(p)) {
+			continue
+		}
+		label := CoverLabel{p.Kind, p.Variant, p.ObservedLocale}
+		if p.Asset.LargerThan(best[label]) {
+			best[label] = *p.Asset
+		}
+	}
 	index := map[string]int{}
 	for _, p := range s.Probes {
-		if p.Asset == nil || !p.Asset.IsPreviewSize() {
+		label := CoverLabel{p.Kind, p.Variant, p.ObservedLocale}
+		if p.Asset == nil || (!p.Asset.IsPreviewSize() && (!isCardRendition(p) || best[label].LargerThan(*p.Asset))) {
 			continue
 		}
 		key := p.Asset.PixelSHA256
@@ -83,10 +95,14 @@ func Display(s Scan) DisplayScan {
 			index[key] = i
 			d.Covers = append(d.Covers, Cover{Asset: *p.Asset})
 		}
-		label := CoverLabel{p.Kind, p.Variant, p.ObservedLocale}
 		if !slices.Contains(d.Covers[i].Labels, label) {
 			d.Covers[i].Labels = append(d.Covers[i].Labels, label)
 		}
 	}
 	return d
+}
+
+func isCardRendition(p Probe) bool {
+	return p.Variant > 0 && (p.Provider == "channel-card" || p.Provider == "search-card") &&
+		p.Asset.Width > 0 && p.Asset.Height > 0 && p.Asset.Width <= previewSize.Width && p.Asset.Height <= previewSize.Height
 }

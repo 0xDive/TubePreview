@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => {
     throw new Error('VITE_PUBLIC_ORIGIN must be an HTTPS origin')
   }
   const origin = site.origin
+  const publicPages = ['/', '/privacy/', '/terms/']
   const footer = new URL('./src/site-footer.html', import.meta.url)
   return {
     plugins: [vue(), {
@@ -20,10 +21,10 @@ export default defineConfig(({ mode }) => {
         .replace('<!-- site-footer -->', () => readFileSync(footer, 'utf8')),
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'robots.txt', source: `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /studio/\nDisallow: /healthz\nSitemap: ${origin}/sitemap.xml\n` })
-        this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url></urlset>` })
+        this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${publicPages.map(path => `<url><loc>${origin}${path}</loc></url>`).join('')}</urlset>` })
       },
     }],
-    build: { rollupOptions: { input: { home: 'index.html', studio: 'studio/index.html' } } },
+    build: { rollupOptions: { input: { home: 'index.html', studio: 'studio/index.html', privacy: 'privacy/index.html', terms: 'terms/index.html' } } },
     server: { host: '127.0.0.1', proxy: { '/api': 'http://127.0.0.1:8080', '/healthz': 'http://127.0.0.1:8080' } },
   }
 })

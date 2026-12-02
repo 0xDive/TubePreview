@@ -59,6 +59,7 @@ func (s *Service) discover(ctx context.Context, j *job, locales []string) {
 	var localized []string
 	variants := map[int]bool{}
 	var sample, localizedCard visit
+	var cardFallbacks []youtube.Candidate
 	consume := func(result metadataResult) {
 		result.probe.Outcome = fetchOutcome(result.probe.HTTPStatus, result.fetchErr)
 		if result.parseErr != nil {
@@ -70,7 +71,13 @@ func (s *Service) discover(ctx context.Context, j *job, locales []string) {
 		}
 		addProbe(result.probe)
 		s.update(j, func(v *domain.Scan) { v.Metadata = append(v.Metadata, result.metadata...) })
+		var fullSize []youtube.Candidate
 		for _, c := range result.images {
+			if c.MayBePreviewSize() {
+				fullSize = append(fullSize, c)
+			} else if c.IsCardVariantFallback() {
+				cardFallbacks = append(cardFallbacks, c)
+			}
 			p := youtube.Describe(c)
 			if p.ObservedLocale != "" {
 				localized = appendLocales(localized, []string{p.ObservedLocale})
@@ -80,12 +87,12 @@ func (s *Service) discover(ctx context.Context, j *job, locales []string) {
 			}
 			if p.Variant > 0 {
 				variants[p.Variant] = true
-				if c.MayBePreviewSize() && (result.probe.Provider == "channel-card" || (result.probe.Provider == "search-card" && sample.raw == "")) {
+				if (c.MayBePreviewSize() || c.IsCardVariantFallback()) && (result.probe.Provider == "channel-card" || (result.probe.Provider == "search-card" && sample.raw == "")) {
 					sample = result.page
 				}
 			}
 		}
-		covers.collect(ctx, result.images, addProbe)
+		covers.collect(ctx, fullSize, addProbe)
 	}
 	setProgress := func(n int) { s.update(j, func(v *domain.Scan) { v.Progress = n }) }
 	setProgress(10)
@@ -143,15 +150,30 @@ func (s *Service) discover(ctx context.Context, j *job, locales []string) {
 		// A repeated number alone does not give the gallery a second cover.
 		if sample.raw != "" {
 			source := sample
-			first := slices.Index(locales, source.locale)
+			sampleLocales := locales
+			if automatic && len(cardFallbacks) > 0 {
+				sampleLocales = appendLocales(slices.Clone(locales), youtube.Locales())
+			}
+			first := slices.Index(sampleLocales, source.locale)
 			for i := range 4 {
-				if upstreamRefused || ctx.Err() != nil || hasVariantPair(j.value.Probes) {
+				if upstreamRefused || ctx.Err() != nil || hasVariantPair(j.value.Probes) || (len(cardFallbacks) > 0 && variants[1] && variants[2] && variants[3]) {
 					break
 				}
 				plan(1)
-				r := s.visit(ctx, id, source.inLocale(id, locales[(first+i+1)%len(locales)]))
+				lang := sampleLocales[(first+i+1)%len(sampleLocales)]
+				page := source.inLocale(id, lang)
+				if len(cardFallbacks) > 0 {
+					if i%2 == 0 && youtube.ValidChannelID(source.channel) {
+						raw := youtube.ChannelURL(source.channel, id, lang)
+						page = visit{provider: "channel-card", raw: raw, display: raw, locale: lang, channel: source.channel}
+					} else {
+						raw := youtube.SearchURL(id, lang)
+						page = visit{provider: "search-card", raw: raw, display: raw, locale: lang}
+					}
+				}
+				r := s.visit(ctx, id, page)
 				consume(r)
-				if r.fetchErr != nil || r.parseErr != nil {
+				if r.fetchErr != nil || (r.parseErr != nil && !errors.Is(r.parseErr, youtube.ErrCardMissing)) {
 					break
 				}
 			}
@@ -175,6 +197,17 @@ func (s *Service) discover(ctx context.Context, j *job, locales []string) {
 			setProgress(n)
 		}
 	})
+	// Only after all full-size candidates have been tried, take the best
+	// observed rendition of each still-missing numbered family.
+	if ctx.Err() == nil {
+		sort.SliceStable(cardFallbacks, func(i, j int) bool {
+			if cardFallbacks[i].Width == cardFallbacks[j].Width {
+				return cardFallbacks[i].Height > cardFallbacks[j].Height
+			}
+			return cardFallbacks[i].Width > cardFallbacks[j].Width
+		})
+		covers.collect(ctx, cardFallbacks, addProbe)
+	}
 }
 
 // Mark 403/429 as upstream refusal, not evidence that an asset does not exist.

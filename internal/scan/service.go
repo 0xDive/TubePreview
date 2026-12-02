@@ -52,8 +52,12 @@ func (s *Service) Capabilities() domain.Capabilities {
 	return domain.Capabilities{Locales: youtube.Locales(), Experimental: s.cfg.Experimental, HasAPIKey: s.cfg.APIKey != ""}
 }
 
+func VideoID(input string) (string, error) {
+	return youtube.ParseVideoID(input)
+}
+
 func (s *Service) Start(req domain.Request) (domain.Scan, error) {
-	id, err := youtube.ParseVideoID(req.Input)
+	id, err := VideoID(req.Input)
 	if err != nil {
 		return domain.Scan{}, err
 	}
@@ -81,7 +85,7 @@ func (s *Service) Start(req domain.Request) (domain.Scan, error) {
 	if len(locales) == 0 && req.Mode == domain.Deep {
 		locales = youtube.Locales()
 	}
-	key := strings.Join([]string{"discovery-v10", id, string(req.Mode), strconv.FormatBool(s.cfg.Experimental), strconv.FormatBool(s.cfg.APIKey != ""), strings.Join(locales, ",")}, "/")
+	key := strings.Join([]string{"discovery-v12", id, string(req.Mode), strconv.FormatBool(s.cfg.Experimental), strconv.FormatBool(s.cfg.APIKey != ""), strings.Join(locales, ",")}, "/")
 	if !req.Refresh {
 		cached, err := s.db.Recent(context.Background(), key, now)
 		if err == nil {

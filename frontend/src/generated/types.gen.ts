@@ -33,6 +33,14 @@ export type Mode = 'quick' | 'deep';
 
 export type ScanState = 'queued' | 'running' | 'completed' | 'partial' | 'failed' | 'canceled';
 
+export type VideoInput = {
+    input: string;
+};
+
+export type ValidatedVideo = {
+    videoId: string;
+};
+
 export type ScanRequest = {
     /**
      * YouTube URL или Video ID из 11 символов.
@@ -191,6 +199,31 @@ export type GetConfigResponses = {
 };
 
 export type GetConfigResponse = GetConfigResponses[keyof GetConfigResponses];
+
+export type ValidateVideoData = {
+    body: VideoInput;
+    path?: never;
+    query?: never;
+    url: '/api/v1/video/validate';
+};
+
+export type ValidateVideoErrors = {
+    /**
+     * Запрос не выполнен.
+     */
+    400: Error;
+};
+
+export type ValidateVideoError = ValidateVideoErrors[keyof ValidateVideoErrors];
+
+export type ValidateVideoResponses = {
+    /**
+     * ID, извлечённый из корректного ввода. Доступность ролика не проверяется.
+     */
+    200: ValidatedVideo;
+};
+
+export type ValidateVideoResponse = ValidateVideoResponses[keyof ValidateVideoResponses];
 
 export type ListScansData = {
     body?: never;

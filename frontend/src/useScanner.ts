@@ -1,6 +1,6 @@
 import { t } from './i18n'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { api, terminal } from './api'
+import { api, RequestError, terminal } from './api'
 import type { Scan } from './api'
 
 function message(error: unknown): string {
@@ -8,7 +8,7 @@ function message(error: unknown): string {
 }
 
 // This composable owns the page's network lifecycle. The backend owns scan state.
-export function useScanner() {
+export function useScanner(resumeExisting = true) {
   const current = shallowRef<Scan | null>(null)
   const error = ref('')
   const notice = ref('')
@@ -76,6 +76,7 @@ export function useScanner() {
   async function start(input: string, allLanguages: boolean) {
     if (signal.aborted || !ready.value || submitting.value || active.value) return
     submitting.value = true
+    current.value = null
     error.value = ''
     notice.value = ''
     try {
@@ -86,8 +87,14 @@ export function useScanner() {
       }
       const scan = await api.start(input, config?.locales, signal)
       if (!signal.aborted) follow(scan)
-    } catch (e) { if (!signal.aborted) error.value = message(e) }
-    finally { submitting.value = false }
+    } catch (e) {
+      if (signal.aborted) return
+      if (e instanceof RequestError && e.status === 409) {
+        notice.value = t('Другой поиск ещё идёт. Подождите немного и нажмите «Найти» ещё раз.')
+      } else {
+        error.value = message(e)
+      }
+    } finally { submitting.value = false }
   }
 
   async function cancel() {
@@ -98,6 +105,7 @@ export function useScanner() {
   const ready = ref(false)
   onMounted(async () => {
     try {
+      if (!resumeExisting) return
       const running = (await api.history(signal)).find(item => !terminal(item.state))
       if (running && !signal.aborted) {
         const scan = await api.get(running.id, signal)

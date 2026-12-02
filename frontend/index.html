@@ -26,14 +26,16 @@
     <section class="home-search" id="search" aria-labelledby="home-title">
       <div class="search-intro">
         <h1 id="home-title" data-copy="Превью и теги YouTube">Превью и теги YouTube</h1>
-        <p data-copy="Вставьте ссылку на ролик, чтобы скачать найденные обложки и скопировать теги видео.">Вставьте ссылку на ролик, чтобы скачать найденные обложки и скопировать теги видео.</p>
+        <p data-copy="Вставьте ссылку, чтобы скачать обложки и скопировать теги.">Вставьте ссылку, чтобы скачать обложки и скопировать теги.</p>
         <form class="search-bar" id="lookup" action="/studio/" method="get">
+          <label class="search-label" for="video-link" data-copy="Ссылка на YouTube или ID видео">Ссылка на YouTube или ID видео</label>
           <div class="search-fields">
-            <label class="sr-only" for="video-link" data-copy="Ссылка на YouTube или ID видео">Ссылка на YouTube или ID видео</label>
-            <input id="video-link" name="v" placeholder="Ссылка на YouTube или ID видео" data-copy="Ссылка на YouTube или ID видео" data-attr="placeholder" required maxlength="2048" spellcheck="false" autocomplete="off">
-            <button class="primary" data-copy="Найти">Найти</button>
+            <input id="video-link" name="v" placeholder="https://youtu.be/…" aria-describedby="lookup-error" required maxlength="2048" spellcheck="false" autocomplete="off" inputmode="url">
+            <button class="primary" type="submit"><span data-copy="Найти">Найти</span><span data-copy="Проверяем…" hidden>Проверяем…</span></button>
           </div>
-          <label class="language-option"><input type="checkbox" name="all" value="1"> <span data-copy="Все превью">Все превью</span></label>
+          <p id="lookup-error" class="message error" role="alert" hidden></p>
+          <label class="language-option"><input type="checkbox" name="all" value="1" aria-describedby="expanded-hint"> <span data-copy="Все превью">Все превью</span></label>
+          <p class="search-hint" id="expanded-hint" data-copy="Дополнительный поиск по языкам и вариантам может занять около минуты.">Дополнительный поиск по языкам и вариантам может занять около минуты.</p>
         </form>
       </div>
       <aside class="link-formats" aria-labelledby="formats-title">
@@ -42,8 +44,8 @@
           <div><dt data-copy="Видео">Видео</dt><dd><code>youtube.com/watch?v=…</code></dd></div>
           <div><dt data-copy="Короткая ссылка">Короткая ссылка</dt><dd><code>youtu.be/…</code></dd></div>
           <div><dt>Shorts</dt><dd><code>youtube.com/shorts/…</code></dd></div>
+          <div><dt data-copy="ID видео">ID видео</dt><dd data-copy="11 символов">11 символов</dd></div>
         </dl>
-        <p data-copy="Можно вставить и сам ID видео из 11 символов.">Можно вставить и сам ID видео из 11 символов.</p>
       </aside>
     </section>
     <section class="guide" id="guide" aria-labelledby="guide-title">
@@ -51,7 +53,7 @@
       <div class="guide-content">
         <div>
           <h3 data-copy="Превью">Превью</h3>
-          <p data-copy="Размер и варианты">Основная обложка, языковые версии и другие варианты, которые удастся найти. В выдачу попадают обложки размером __PREVIEW_SIZE__.</p>
+          <p data-copy="Размер и варианты">Основная обложка, языковые версии и другие варианты, которые удастся найти. Обычно обложки доступны в размере __PREVIEW_SIZE__. Для номерных вариантов используем крупнейшую найденную копию.</p>
         </div>
         <div>
           <h3 data-copy="Теги видео">Теги видео</h3>

@@ -165,48 +165,74 @@ func TestHighestQualityAndCache(t *testing.T) {
 	restarted.wg.Wait()
 }
 
-func TestAutomaticQuickSearchWithOneCover(t *testing.T) {
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	service := New(db, Config{Experimental: true})
-	defer service.Close()
-	const id = "dQw4w9WgXcQ"
-	const cover = "https://i.ytimg.com/vi/" + id + "/maxresdefault.jpg"
-	const lowVariant = "https://i.ytimg.com/vi/" + id + "/hq720_custom_1.jpg?rs=observed"
-	const fullSizeVariant = "https://i.ytimg.com/vi/" + id + "/maxresdefault_custom_1.jpg"
-	var img bytes.Buffer
-	if err := png.Encode(&img, image.NewNRGBA(image.Rect(0, 0, 1280, 720))); err != nil {
-		t.Fatal(err)
-	}
-	service.client = stubFetcher(func(_ context.Context, raw, locale string) ([]byte, int, error) {
-		switch {
-		case raw == fullSizeVariant:
-			return nil, 404, ErrNotFound
-		case raw == cover:
-			return img.Bytes(), 200, nil
-		case strings.Contains(raw, "/watch?"):
-			return []byte(`var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"` + id + `","title":"Один ролик","thumbnail":{"thumbnails":[{"url":"` + cover + `","width":1280}]}}};`), 200, nil
-		case strings.Contains(raw, "/results?"):
-			return []byte(`var ytInitialData = {"videoRenderer":{"videoId":"` + id + `","title":{"simpleText":"Один ролик"},"thumbnail":{"thumbnails":[{"url":"` + cover + `","width":1280},{"url":"` + lowVariant + `","width":720,"height":404}]}}};`), 200, nil
-		default:
-			t.Errorf("unexpected speculative URL %s", raw)
-			return nil, 404, ErrNotFound
-		}
-	})
-	started, err := service.Start(domain.Request{Input: id})
-	if err != nil {
-		t.Fatal(err)
-	}
-	service.wg.Wait()
-	v, err := service.Get(context.Background(), started.ID, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v.Mode != domain.Quick || v.State != domain.Completed || v.Progress != 100 || v.Attempted != 6 {
-		t.Fatalf("mode=%s state=%s progress=%d requests=%d", v.Mode, v.State, v.Progress, v.Attempted)
+func TestQuickSearchPrefersFullSizeForNumberedCards(t *testing.T) {
+	for _, fullSize := range []bool{false, true} {
+		t.Run(fmt.Sprintf("full-size-available=%t", fullSize), func(t *testing.T) {
+			db, err := store.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			service := New(db, Config{Experimental: true})
+			defer service.Close()
+			const id = "dQw4w9WgXcQ"
+			const cover = "https://i.ytimg.com/vi/" + id + "/maxresdefault.jpg"
+			const lowVariant = "https://i.ytimg.com/vi/" + id + "/hq720_custom_1.jpg?rs=observed"
+			const fullSizeVariant = "https://i.ytimg.com/vi/" + id + "/maxresdefault_custom_1.jpg"
+			var img, small bytes.Buffer
+			if err := png.Encode(&small, image.NewNRGBA(image.Rect(0, 0, 720, 404))); err != nil {
+				t.Fatal(err)
+			}
+			triedMaxres := false
+			if err := png.Encode(&img, image.NewNRGBA(image.Rect(0, 0, 1280, 720))); err != nil {
+				t.Fatal(err)
+			}
+			service.client = stubFetcher(func(_ context.Context, raw, locale string) ([]byte, int, error) {
+				switch {
+				case raw == lowVariant:
+					if !triedMaxres || fullSize {
+						t.Error("unexpected card download")
+					}
+					return small.Bytes(), 200, nil
+				case raw == fullSizeVariant:
+					triedMaxres = true
+					if fullSize {
+						return img.Bytes(), 200, nil
+					}
+					return nil, 404, ErrNotFound
+				case raw == cover:
+					return img.Bytes(), 200, nil
+				case strings.Contains(raw, "/watch?"):
+					return []byte(`var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"` + id + `","title":"Один ролик","thumbnail":{"thumbnails":[{"url":"` + cover + `","width":1280}]}}};`), 200, nil
+				case strings.Contains(raw, "/results?"):
+					return []byte(`var ytInitialData = {"videoRenderer":{"videoId":"` + id + `","title":{"simpleText":"Один ролик"},"thumbnail":{"thumbnails":[{"url":"` + cover + `","width":1280},{"url":"` + lowVariant + `&tiny=1","width":360,"height":202},{"url":"` + lowVariant + `","width":720,"height":404}]}}};`), 200, nil
+				default:
+					t.Errorf("unexpected speculative URL %s", raw)
+					return nil, 404, ErrNotFound
+				}
+			})
+			started, err := service.Start(domain.Request{Input: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			service.wg.Wait()
+			v, err := service.Get(context.Background(), started.ID, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gallery := domain.Display(v).Covers
+			if fullSize {
+				// The fixture returns identical full-size pixels for the variant and main.
+				if len(gallery) != 1 || len(gallery[0].Labels) != 2 {
+					t.Fatalf("full-size labels: %+v", gallery)
+				}
+			} else if len(gallery) != 2 || gallery[1].Asset.Width != 720 {
+				t.Fatalf("missing largest card rendition: %+v", gallery)
+			}
+			if v.Mode != domain.Quick || v.State != domain.Completed || v.Progress != 100 {
+				t.Fatalf("mode=%s state=%s progress=%d requests=%d", v.Mode, v.State, v.Progress, v.Attempted)
+			}
+		})
 	}
 }
 
@@ -379,6 +405,31 @@ func TestChannelLookupFallsBackOnlyAfterMissingUpload(t *testing.T) {
 				t.Fatalf("planned=%d attempted=%d channel=%d found=%t", planned, attempted, channelVisits, found)
 			}
 		})
+	}
+}
+
+func TestChannelLookupUsesSearchOwnerAfterWatchRedirect(t *testing.T) {
+	const id = "gTKS8SAwUzE"
+	const channel = "UCX6OQ3DkcsbYNE6H8uQQuVA"
+	service := &Service{}
+	service.client = stubFetcher(func(_ context.Context, raw, _ string) ([]byte, int, error) {
+		switch {
+		case strings.Contains(raw, "/watch?"):
+			return nil, 302, fmt.Errorf("upstream redirect")
+		case strings.Contains(raw, "/results?"):
+			return []byte(`var ytInitialData = {"videoRenderer":{"videoId":"` + id + `","title":{"simpleText":"Title"},"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/` + id + `/hq720_custom_1.jpg"}]},"ownerText":{"runs":[{"navigationEndpoint":{"browseEndpoint":{"browseId":"` + channel + `"}}}]}}};`), 200, nil
+		default:
+			return nil, 404, ErrNotFound
+		}
+	})
+	visits := 0
+	service.metadata(context.Background(), id, "", []string{"en"}, false, func(int) {}, func(r metadataResult) {
+		if r.page.provider == "channel-card" && r.page.channel == channel {
+			visits++
+		}
+	})
+	if visits != 1 {
+		t.Fatalf("expected one channel lookup for exact search result, got %d", visits)
 	}
 }
 

@@ -3,15 +3,15 @@ import { afterEach, mock, spyOn, test } from 'bun:test'
 import { setImmediate as flush } from 'node:timers/promises'
 import { createRenderer } from 'vue'
 import { useScanner } from '../src/useScanner.ts'
-import { api } from '../src/api.ts'
+import { api, RequestError } from '../src/api.ts'
 
 afterEach(() => mock.restore())
 const renderer = createRenderer({
   createComment: () => ({}), insert() {}, remove() {}, parentNode: () => null, nextSibling: () => null,
 })
-function mountScanner() {
+function mountScanner(resumeExisting) {
   let session
-  const app = renderer.createApp({ setup() { session = useScanner(); return () => null } })
+  const app = renderer.createApp({ setup() { session = useScanner(resumeExisting); return () => null } })
   app.mount({})
   return { session, unmount: () => app.unmount() }
 }
@@ -62,4 +62,23 @@ test('a closed event stream can switch to polling only once', async () => {
   await flush()
   page.unmount()
   assert.equal(page.session.current.value.state, 'completed')
+})
+
+test('a submitted link stays pending for manual retry when another scan owns the slot', async () => {
+  const history = spyOn(api, 'history').mockImplementation(async () => [running])
+  const requested = { id: 'requested', state: 'completed' }
+  const start = spyOn(api, 'start').mockImplementation(async () => requested)
+  start.mockImplementationOnce(async () => { throw new RequestError(409, 'another scan is running') })
+  const page = mountScanner(false)
+  try {
+    await flush()
+    await page.session.start('requested-video', false)
+    assert.equal(history.mock.calls.length, 0)
+    assert.equal(page.session.current.value, null)
+    assert.equal(page.session.error.value, '')
+    assert.match(page.session.notice.value, /Другой поиск/)
+    await page.session.start('requested-video', false)
+    assert.equal(page.session.current.value.id, 'requested')
+    assert.equal(page.session.notice.value, '')
+  } finally { page.unmount() }
 })

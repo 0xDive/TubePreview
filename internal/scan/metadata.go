@@ -56,8 +56,13 @@ func (s *Service) metadata(ctx context.Context, id, channel string, locales []st
 	observe := func(r metadataResult) {
 		consume(r)
 		if len(channelLocales) > 0 {
-			if r.probe.Provider == "watch-page" && len(r.metadata) > 0 && youtube.ValidChannelID(r.metadata[0].ChannelID) {
-				channel = r.metadata[0].ChannelID
+			if !youtube.ValidChannelID(channel) {
+				for _, m := range r.metadata {
+					if youtube.ValidChannelID(m.ChannelID) {
+						channel = m.ChannelID
+						break
+					}
+				}
 			}
 			if youtube.ValidChannelID(channel) {
 				for _, lang := range channelLocales {

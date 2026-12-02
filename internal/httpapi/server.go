@@ -32,11 +32,24 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem) http.Handler {
 	mux.HandleFunc("GET /api/v1/config", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, s.Capabilities())
 	})
+	mux.HandleFunc("POST /api/v1/video/validate", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Input string `json:"input"`
+		}
+		if err := decodeRequest(w, r, &req); err != nil {
+			problem(w, 400, "invalid video request")
+			return
+		}
+		id, err := scan.VideoID(req.Input)
+		if err != nil {
+			problem(w, 400, err.Error())
+			return
+		}
+		write(w, 200, map[string]string{"videoId": id})
+	})
 	mux.HandleFunc("POST /api/v1/scans", func(w http.ResponseWriter, r *http.Request) {
 		var req domain.Request
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&req); err != nil || dec.Decode(new(any)) != io.EOF {
+		if err := decodeRequest(w, r, &req); err != nil {
 			problem(w, 400, "invalid scan request")
 			return
 		}
@@ -179,6 +192,18 @@ func scanError(w http.ResponseWriter, e error) {
 		return
 	}
 	problem(w, 500, "scan unavailable")
+}
+
+func decodeRequest(w http.ResponseWriter, r *http.Request, dst any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return err
+	}
+	if dec.Decode(new(any)) != io.EOF {
+		return errors.New("expected a single JSON value")
+	}
+	return nil
 }
 
 func displayRequested(r *http.Request) bool { return r.URL.Query().Get("view") == "display" }

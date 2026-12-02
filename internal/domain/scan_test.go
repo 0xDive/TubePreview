@@ -29,3 +29,27 @@ func TestResultStateAndReuse(t *testing.T) {
 		})
 	}
 }
+
+func TestDisplayKeepsBestSizePerNumberAndLocale(t *testing.T) {
+	scan := Scan{}
+	add := func(number int, locale, pixels string, width, height int) {
+		scan.Probes = append(scan.Probes, Probe{Provider: "search-card", Variant: number, ObservedLocale: locale, Asset: &Asset{PixelSHA256: pixels, Width: width, Height: height}})
+	}
+	add(1, "", "tiny", 360, 202)
+	add(1, "", "large", 720, 404)
+	add(1, "", "other", 720, 404)
+	add(1, "ru", "localized", 360, 202)
+	add(2, "", "small", 720, 404)
+	add(2, "", "maxres", 1280, 720)
+	add(0, "", "ordinary", 720, 404)
+	got := Display(scan).Covers
+	want := []string{"large", "other", "localized", "maxres"}
+	if len(got) != len(want) {
+		t.Fatalf("covers: %+v", got)
+	}
+	for i, pixels := range want {
+		if got[i].Asset.PixelSHA256 != pixels {
+			t.Fatalf("cover %d: %+v", i, got[i])
+		}
+	}
+}

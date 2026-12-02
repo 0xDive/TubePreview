@@ -35,7 +35,7 @@ export function localizePage() {
     try { localStorage.setItem('tube:language', lang) } catch { /* Storage is optional. */ }
     for (const el of nodes) {
       const key = el.dataset.copy as keyof typeof english
-      const value = (key === 'Размер и варианты' && lang === 'ru' ? 'Основная обложка, языковые версии и другие варианты, которые удастся найти. В выдачу попадают обложки размером __PREVIEW_SIZE__.' : t(key)).replace('__PREVIEW_SIZE__', size)
+      const value = (key === 'Размер и варианты' && lang === 'ru' ? 'Основная обложка, языковые версии и другие варианты, которые удастся найти. Обычно обложки доступны в размере __PREVIEW_SIZE__. Для номерных вариантов используем крупнейшую найденную копию.' : t(key)).replace('__PREVIEW_SIZE__', size)
       const attr = el.dataset.attr
       if (attr) el.setAttribute(attr, value)
       else if (el instanceof HTMLTitleElement) el.textContent = 'TubePreview | ' + value

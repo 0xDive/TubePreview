@@ -32,6 +32,7 @@ func responseLanguage(header string) string {
 
 var russianErrors = map[string]string{
 	"database_unavailable":      "Хранилище недоступно.",
+	"invalid video request":     "Некорректный запрос проверки ссылки.",
 	"invalid scan request":      "Некорректный запрос поиска.",
 	"another scan is running":   "Другой поиск уже выполняется.",
 	"history unavailable":       "История поиска недоступна.",
