@@ -64,7 +64,7 @@
   .site-header { border-bottom: 1px solid var(--line); background: var(--inset) }
   .header-inner { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px }
   .footer-links a:hover { color: var(--accent) }
-  .brand { display: inline-flex; gap: 10px; align-items: center; font-weight: 730; font-size: 1.19rem; letter-spacing: -.035em; text-decoration: none }
+  .brand { display: inline-flex; min-height: 44px; gap: 10px; align-items: center; font-weight: 730; font-size: 1.19rem; letter-spacing: -.035em; text-decoration: none }
   .home-search { max-width: 720px; margin: clamp(44px, 10vw, 124px) auto; text-align: center }
   .home-search h1 { font-size: clamp(2.2rem, 6vw, 4rem); letter-spacing: -.04em; font-weight: 740; text-wrap: balance }
   .home-search .search-bar { margin-top: 24px }
@@ -78,13 +78,15 @@
     padding-block: clamp(56px, 7vw, 100px) clamp(36px, 6vw, 78px);
     text-align: left;
   }
-  .landing .home-search h1 { font-size: clamp(2.5rem, 5.3vw, 4.65rem); text-wrap: initial; line-height: 1.02 }
-  .search-intro p { margin-top: 18px; max-width: 46ch; color: var(--secondary); font-size: 1.05rem }
+  .landing .home-search h1 { font-size: clamp(2.5rem, 5.3vw, 4.65rem); text-wrap: initial; line-height: 1.06 }
+  .landing .home-search h1:lang(en) { text-wrap: balance }
+  .search-intro > p { margin-top: 16px; max-width: 46ch; color: var(--secondary); font-size: 1.05rem; text-wrap: pretty }
   .link-formats { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 18px 20px; min-width: 0 }
   .link-formats h2, .guide-content h3 { font-size: 1rem; font-weight: 690; margin: 0 }
-  .link-formats dl { margin-block: 12px }
+  .link-formats dl { margin: 10px 0 0 }
   .link-formats dl div { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr); gap: 6px 12px; padding-block: 10px; border-bottom: 1px solid var(--line) }
-  .link-formats dt, .link-formats p { color: var(--secondary); font-size: .875rem }
+  .link-formats dl div:last-child { border-bottom: 0; padding-bottom: 0 }
+  .link-formats dt, .link-formats dd { color: var(--secondary); font-size: .875rem }
   .link-formats dd { margin: 0; overflow-wrap: anywhere }
   .link-formats code { color: var(--text); font-size: .8125rem }
   .guide { display: grid; grid-template-columns: minmax(0, .52fr) minmax(0, 1.48fr); gap: 20px 36px; border-top: 1px solid var(--line); padding-block: 28px 56px }
@@ -92,13 +94,23 @@
   .guide-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px }
   .guide-content p { margin-top: 8px; color: var(--secondary); max-width: 46ch; font-size: .9375rem }
   .site-footer { margin-top: auto; border-top: 1px solid var(--line); background: var(--inset) }
-  .footer-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 20px 36px; padding-block: 28px 36px }
+  .footer-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) minmax(0, 240px); gap: 20px 36px; padding-block: 28px 36px }
   .footer-about p { color: var(--secondary); font-size: .875rem; margin-top: 8px; max-width: 32ch }
   .footer-links { display: flex; flex-direction: column; align-items: flex-start }
   .footer-links h2 { font-size: .875rem; margin: 4px 0; font-weight: 700 }
   .footer-links a { color: var(--secondary); font-size: .875rem; text-decoration: none; padding-block: 8px; overflow-wrap: anywhere }
+  .legal-page { max-width: 70ch; padding-block: 48px 64px }
+  .legal-page h1 { margin-bottom: 16px; font-size: clamp(1.75rem, 4vw, 2.75rem); letter-spacing: -.03em; text-wrap: balance }
+  .legal-page h2 { margin-bottom: 8px; font-size: 1.15rem }
+  .legal-page section { margin-top: 28px }
+  .legal-page p { color: var(--secondary); line-height: 1.65 }
+  .legal-page p + p { margin-top: 12px }
+  .legal-page a { color: var(--text); text-decoration-color: var(--muted); text-underline-offset: .17em }
+  .legal-page a:hover { color: var(--accent) }
+  .search-label { display: block; margin-bottom: 8px; font-size: .875rem; font-weight: 650 }
+  .search-hint { max-width: 51ch; margin: -4px 0 0 24px; color: var(--secondary); font-size: .875rem; text-wrap: pretty }
   .search-fields { display: flex; gap: 8px; align-items: stretch }
-  .language-option { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 6px; color: var(--secondary); font-size: .875rem; width: fit-content }
+  .language-option { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 4px; color: var(--secondary); font-size: .875rem; width: fit-content }
   .language-option input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent) }
   .search-fields input {
     flex: 1;
@@ -110,6 +122,7 @@
     background: var(--inset);
     caret-color: var(--accent);
   }
+  #video-link[aria-invalid="true"] { border-color: var(--danger) }
   input::placeholder { color: var(--muted); opacity: 1 }
   .primary, .outline {
     display: inline-flex; align-items: center; justify-content: center;
@@ -153,19 +166,31 @@
     .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)) }
     .wrap { width: calc(100% - 40px) }
   }
+  @media (min-width: 711px) {
+    .landing .home-search h1:lang(en) { font-size: clamp(2.5rem, 4.7vw, 4.15rem) }
+  }
   @media (max-width: 710px) {
-    .landing .home-search { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 36px 28px }
-    .landing .home-search h1 br { display: none }
+    .landing .home-search { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-block: 28px 24px }
+    .landing .home-search .search-bar { margin-top: 18px }
+    .link-formats { padding: 14px 16px }
+    .link-formats dl { margin-top: 8px }
+    .link-formats dl div { grid-template-columns: 7.5rem minmax(0, 1fr); gap: 2px 10px; padding-block: 4px; border-bottom: 0 }
     .guide { grid-template-columns: minmax(0, 1fr); padding-bottom: 32px }
   }
   @media (max-width: 550px) {
     .wrap { width: calc(100% - 32px) }
     .header-inner { min-height: 58px }
     .home-search { text-align: left }
-    .home-search h1 { text-wrap: initial }
+    .landing .home-search h1 { font-size: clamp(2rem, 9.5vw, 2.5rem) }
     .search-fields { flex-direction: column }
     .gallery, .guide-content { grid-template-columns: minmax(0, 1fr) }
-    .footer-inner { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); gap: 16px }
+    .footer-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 16px }
+    .footer-about { grid-column: 1 / -1 }
+    .legal-page { padding-block: 32px 48px }
+  }
+  @media (max-width: 370px) {
+    .link-formats dl div { grid-template-columns: 5.25rem minmax(0, 1fr) }
+    .link-formats code { font-size: .75rem }
   }
 }
 

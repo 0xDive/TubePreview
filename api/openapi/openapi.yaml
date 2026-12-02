@@ -63,6 +63,27 @@ paths:
                 locales: [en, en-US, ja, es, ru]
                 experimental: false
                 hasAPIKey: false
+  /api/v1/video/validate:
+    post:
+      operationId: validateVideo
+      tags: [System]
+      summary: Проверить формат YouTube-ссылки или ID без запуска поиска
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoInput'
+      responses:
+        '200':
+          description: ID, извлечённый из корректного ввода. Доступность ролика не проверяется.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidatedVideo'
+        '400':
+          $ref: '#/components/responses/Error'
   /api/v1/scans:
     post:
       operationId: createScan
@@ -311,6 +332,17 @@ components:
     ScanState:
       type: string
       enum: [queued, running, completed, partial, failed, canceled]
+    VideoInput:
+      type: object
+      additionalProperties: false
+      required: [input]
+      properties:
+        input: {type: string, minLength: 1, maxLength: 2048}
+    ValidatedVideo:
+      type: object
+      required: [videoId]
+      properties:
+        videoId: {type: string, pattern: '^[A-Za-z0-9_-]{11}$'}
     ScanRequest:
       type: object
       additionalProperties: false

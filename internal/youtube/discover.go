@@ -135,6 +135,16 @@ func (c Candidate) MayBePreviewSize() bool {
 	return (c.Width == size.Width && c.Height == size.Height) || maxres
 }
 
+// A smaller rendition is eligible only when its own target card supplied it.
+func (c Candidate) IsCardVariantFallback() bool {
+	if c.Provider != "channel-card" && c.Provider != "search-card" {
+		return false
+	}
+	size := domain.PreviewSize()
+	return c.Width > 0 && c.Height > 0 && c.Width <= size.Width && c.Height <= size.Height &&
+		(c.Width < size.Width || c.Height < size.Height) && Describe(c).Variant > 0 && !c.MayBePreviewSize()
+}
+
 func Standard(id string, deep bool) []Candidate {
 	base := "https://i.ytimg.com/vi/" + id + "/"
 	out := []Candidate{{URL: base + "maxresdefault.jpg", Provider: "cdn"}}
@@ -290,7 +300,9 @@ func ParseSearch(body []byte, id, locale string) ([]domain.Metadata, []Candidate
 						found := candidates(slices.Values(th.Thumbnails), id, "search-card", locale, "")
 						urls = append(urls, found...)
 						if title := rendererText(n["title"]); title != "" && len(found) > 0 {
-							metadata = append(metadata, cardMetadata(title, locale, "search-card", found))
+							m := cardMetadata(title, locale, "search-card", found)
+							m.ChannelID = searchCardOwner(n)
+							metadata = append(metadata, m)
 						}
 					}
 				}
@@ -305,6 +317,24 @@ func ParseSearch(body []byte, id, locale string) ([]domain.Metadata, []Candidate
 		return nil, nil, errors.New("target video card was not observed")
 	}
 	return metadata, urls, nil
+}
+
+// Read the uploader link only from the byline of the already matched video.
+func searchCardOwner(card map[string]any) string {
+	for _, key := range []string{"ownerText", "longBylineText", "shortBylineText"} {
+		field, _ := card[key].(map[string]any)
+		runs, _ := field["runs"].([]any)
+		for _, item := range runs {
+			run, _ := item.(map[string]any)
+			endpoint, _ := run["navigationEndpoint"].(map[string]any)
+			browse, _ := endpoint["browseEndpoint"].(map[string]any)
+			id, _ := browse["browseId"].(string)
+			if ValidChannelID(id) {
+				return id
+			}
+		}
+	}
+	return ""
 }
 
 func cardMetadata(title, locale, provider string, images []Candidate) domain.Metadata {

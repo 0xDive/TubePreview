@@ -189,3 +189,25 @@ func TestDisplayEventsAndLanguage(t *testing.T) {
 		t.Fatal(w.Result(), w.Body.String())
 	}
 }
+
+func TestValidateVideoChecksSyntaxWithoutScanService(t *testing.T) {
+	h := New(nil, nil, nil)
+	for _, tc := range []struct {
+		body string
+		code int
+		want string
+	}{
+		{`{"input":"https://youtube.com/shorts/dQw4w9WgXcQ"}`, 200, `"videoId":"dQw4w9WgXcQ"`},
+		{`{"input":"bad-link"}`, 400, "Введите ссылку"},
+		{`{"input":"dQw4w9WgXcQ","refresh":true}`, 400, "Некорректный запрос"},
+		{`{"input":"dQw4w9WgXcQ"} {}`, 400, "Некорректный запрос"},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/video/validate", strings.NewReader(tc.body))
+		req.Header.Set("Accept-Language", "ru")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.want) {
+			t.Errorf("%s: status=%d body=%s", tc.body, w.Code, w.Body.String())
+		}
+	}
+}

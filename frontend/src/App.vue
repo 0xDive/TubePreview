@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { previewLabel } from './gallery'
 import { useScanner } from './useScanner'
 import { t, locale, switchLocale, languageName } from './i18n'
 import CoverViewer from './components/CoverViewer.vue'
 import ThumbnailCard from './components/ThumbnailCard.vue'
 
-const { ready, current, error, notice, active, submitting, start, cancel } = useScanner()
 const query = new URLSearchParams(location.search)
 const input = ref(query.get('v')?.trim() || '')
 const allLanguages = ref(query.get('all') === '1')
+const { ready, current, error, notice, active, submitting, start, cancel } = useScanner(!input.value)
 const copyStatus = ref<'' | 'Теги скопированы.' | 'Не удалось скопировать теги. Выделите текст тегов и скопируйте вручную.'>('')
 const covers = computed(() => current.value?.covers ?? [])
 const tags = computed(() => current.value?.tags ?? [])
 const titles = computed(() => current.value?.titles ?? [])
-const title = computed(() => titles.value.find(row => row.locales.includes(locale.value))?.text || titles.value[0]?.text || current.value?.videoId)
+const title = computed(() => titles.value.find(row => row.locales.includes(locale.value))?.text || titles.value[0]?.text || (active.value ? t('Ищем превью и теги…') : current.value?.videoId))
 const viewer = ref<InstanceType<typeof CoverViewer>>()
 const stateText = computed(() => {
   if (current.value?.state === 'failed') return t('Поиск не удался.')
@@ -38,7 +37,7 @@ watch(ready, loaded => {
   } catch {
     // The prefilled form remains usable.
   }
-  if (submitted === input.value && !active.value) search()
+  if (submitted === input.value) search()
 })
 
 function search() {
@@ -71,10 +70,11 @@ async function copyTags() {
     <form class="search-bar" @submit.prevent="search">
       <div class="search-fields">
         <label class="sr-only" for="video">{{ t('Ссылка на YouTube или ID видео') }}</label>
-        <input id="video" v-model="input" :placeholder="t('Ссылка на YouTube или ID видео')" required autocomplete="off" spellcheck="false" maxlength="2048">
+        <input id="video" v-model="input" :placeholder="t('Ссылка на YouTube или ID видео')" required autocomplete="off" spellcheck="false" maxlength="2048" inputmode="url">
         <button class="primary" :disabled="!ready || active || submitting">{{ submitting ? t('Запускаем…') : t('Найти') }}</button>
       </div>
-      <label class="language-option"><input type="checkbox" v-model="allLanguages" :disabled="active || submitting"> {{ t('Все превью') }}</label>
+      <label class="language-option"><input type="checkbox" v-model="allLanguages" :disabled="active || submitting" aria-describedby="expanded-hint"> {{ t('Все превью') }}</label>
+      <p class="search-hint" id="expanded-hint">{{ t('Дополнительный поиск по языкам и вариантам может занять около минуты.') }}</p>
     </form>
     <p v-if="error" class="message error" role="alert">{{ error }}</p>
     <p v-else-if="notice" class="message" role="status">{{ notice }}</p>
@@ -93,7 +93,7 @@ async function copyTags() {
         <div v-if="covers.length" class="gallery">
           <ThumbnailCard v-for="(cover, index) in covers" :key="cover.asset.pixelSha256" :group="cover" :eager="index === 0" @open="viewer?.open(index)" />
         </div>
-        <p v-else class="message" role="status">{{ active ? t('Ищем превью…') : t('Превью {size} не найдены.').replace('{size}', previewLabel) }}</p>
+        <p v-else class="message" role="status">{{ active ? t('Ищем превью…') : t('Превью не найдены.') }}</p>
       </section>
 
       <CoverViewer ref="viewer" :covers="covers" />

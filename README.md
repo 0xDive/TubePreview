@@ -9,7 +9,7 @@
 
 Paste a YouTube video link, a Shorts link, or an 11-character video ID. Select **All thumbnails** to widen the search across locales. Results depend on what YouTube serves. Finding alternate artwork does not establish whether an A/B test is running.
 
-- **Thumbnails.** Browse distinct 1280 × 720 covers, including the main artwork, localized images, and alternate versions. Open a cover to zoom with the controls, mouse wheel, or a pinch. Drag to pan, use the arrows to browse, or download the original file.
+- **Thumbnails.** Browse the main artwork, localized covers and numbered alternatives at 1280 × 720. When a numbered alternative is unavailable at full size, TubePreview tries its largest observed card image and shows the actual dimensions. Open a cover to zoom with the controls, mouse wheel, or a pinch. Drag to pan, use the arrows to browse, or download the original file.
 - **Titles.** The video title appears above the gallery. When YouTube returns multiple titles, their language variants appear together below it.
 - **Tags.** Keywords from available sources are collected into a single list. Copy them all as comma-separated text.
 

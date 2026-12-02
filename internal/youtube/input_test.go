@@ -76,3 +76,13 @@ func TestExplicitEmptySearchTitleStillSuppliesArt(t *testing.T) {
 		t.Fatalf("metadata %+v, images %+v, err %v", meta, images, err)
 	}
 }
+
+func TestSearchCardReportsUploaderForTargetVideo(t *testing.T) {
+	const id = "gTKS8SAwUzE"
+	const owner = "UCX6OQ3DkcsbYNE6H8uQQuVA"
+	const page = `var ytInitialData = {"items":[{"videoRenderer":{"videoId":"gTKS8SAwUzE","title":{"simpleText":"Title"},"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/gTKS8SAwUzE/hq720_custom_2.jpg?sqp=small&rs=signed","width":720,"height":404}]},"longBylineText":{"runs":[{"navigationEndpoint":{"browseEndpoint":{"browseId":"UCX6OQ3DkcsbYNE6H8uQQuVA"}}}]}}}]};`
+	meta, _, err := ParseSearch([]byte(page), id, "en")
+	if err != nil || len(meta) != 1 || meta[0].ChannelID != owner {
+		t.Fatalf("metadata %+v, error %v", meta, err)
+	}
+}

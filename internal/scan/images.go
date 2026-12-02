@@ -118,12 +118,16 @@ type imageCollection struct {
 
 func (c *imageCollection) collect(ctx context.Context, candidates []youtube.Candidate, publish func(domain.Probe)) {
 	prepare := func(candidate youtube.Candidate) bool {
-		if ctx.Err() != nil || c.seen[candidate.URL] || !youtube.ValidThumbnail(candidate.URL, c.job.value.VideoID) || !candidate.MayBePreviewSize() {
+		if ctx.Err() != nil || c.seen[candidate.URL] || !youtube.ValidThumbnail(candidate.URL, c.job.value.VideoID) {
+			return false
+		}
+		fallback := candidate.IsCardVariantFallback()
+		if !candidate.MayBePreviewSize() && !fallback {
 			return false
 		}
 		// Different signed URLs in a page can identify distinct artwork.
 		direct := candidate.Provider == "watch-page" || candidate.Provider == "channel-card" || candidate.Provider == "search-card" || candidate.Provider == "data-api"
-		if !direct && c.retained[candidate.Family()] {
+		if (!direct || fallback) && c.retained[candidate.Family()] {
 			return false
 		}
 		c.seen[candidate.URL] = true
@@ -153,7 +157,7 @@ func (c *imageCollection) inspect(r imageResult) domain.Probe {
 	switch {
 	case err != nil:
 		p.Outcome, p.Note = domain.OutcomeInvalidImage, err.Error()
-	case !a.IsPreviewSize():
+	case !a.IsPreviewSize() && !(r.candidate.IsCardVariantFallback() && a.Width == r.candidate.Width && a.Height == r.candidate.Height):
 		size := domain.PreviewSize()
 		p.Note = fmt.Sprintf("thumbnail is not %dx%d", size.Width, size.Height)
 	default:
