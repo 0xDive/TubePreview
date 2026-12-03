@@ -18,20 +18,33 @@ const imageWorkers = 4
 type imageResult struct {
 	candidate youtube.Candidate
 	body      []byte
+	acquired  bool
 	status    int
 	err       error
 	elapsedMS int64
 }
 
 func (s *Service) fetchImage(ctx context.Context, c youtube.Candidate) imageResult {
+	// Keep the slot until the coordinator has decoded and released the body.
+	select {
+	case s.imageSlots <- struct{}{}:
+	case <-ctx.Done():
+		return imageResult{candidate: c, err: ctx.Err()}
+	}
 	start := time.Now()
 	body, status, err := s.client.Get(ctx, c.URL, c.Locale)
-	return imageResult{candidate: c, body: body, status: status, err: err, elapsedMS: time.Since(start).Milliseconds()}
+	return imageResult{candidate: c, acquired: true, body: body, status: status, err: err, elapsedMS: time.Since(start).Milliseconds()}
 }
 
 // Take one candidate from each family per wave. The coordinator decides
 // whether alternate URLs are still needed after the previous results.
-func (s *Service) fetchImageFamilies(ctx context.Context, candidates []youtube.Candidate, prepare func(youtube.Candidate) bool, apply func(imageResult)) {
+func (s *Service) fetchImageFamilies(ctx context.Context, candidates []youtube.Candidate, prepare func(youtube.Candidate) bool, consume func(imageResult)) {
+	apply := func(r imageResult) {
+		consume(r)
+		if r.acquired {
+			<-s.imageSlots
+		}
+	}
 	if len(candidates) < 2 {
 		for _, c := range candidates {
 			if prepare(c) {

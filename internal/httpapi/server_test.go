@@ -16,6 +16,53 @@ import (
 	"github.com/0xDive/TubePreview/internal/store"
 )
 
+func TestSessionHistoryAndEvents(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	service := scan.New(db, scan.Config{})
+	defer service.Close()
+	h := New(service, db, nil)
+	request := func(method, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/api/v1/scans"+path, strings.NewReader(`{"input":"dQw4w9WgXcQ"}`))
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	v := domain.Scan{ID: "saved", VideoID: "dQw4w9WgXcQ", Mode: domain.Quick, State: domain.Completed, UpdatedAt: time.Now()}
+	if err := db.Save(t.Context(), v); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Remember(t.Context(), "discovery-v12/dQw4w9WgXcQ/quick/false/false/", v); err != nil {
+		t.Fatal(err)
+	}
+	post := request("POST", "", nil)
+	var got domain.Scan
+	cookies := post.Result().Cookies()
+	if post.Code != 202 || len(cookies) != 1 || !cookies[0].HttpOnly || json.Unmarshal(post.Body.Bytes(), &got) != nil || got.State != domain.Completed || got.ID == v.ID {
+		t.Fatal(post.Body.String())
+	}
+	for _, path := range []string{"/" + got.ID, "/" + got.ID + "/events?view=display"} {
+		if w := request("GET", path, nil); w.Code != 404 {
+			t.Fatal("foreign access", path, w.Code)
+		}
+		if w := request("GET", path, cookies[0]); w.Code != 200 || !strings.Contains(w.Body.String(), got.ID) {
+			t.Fatal(path, w.Body.String())
+		}
+	}
+	if w := request("GET", "", nil); strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatal("shared history", w.Body.String())
+	}
+	if w := request("GET", "", cookies[0]); !strings.Contains(w.Body.String(), got.ID) {
+		t.Fatal(w.Body.String())
+	}
+}
+
 func TestAPIValidation(t *testing.T) {
 	db, e := store.Open(t.TempDir())
 	if e != nil {

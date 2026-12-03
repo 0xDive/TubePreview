@@ -2,6 +2,10 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,7 +57,11 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem) http.Handler {
 			problem(w, 400, "invalid scan request")
 			return
 		}
-		result, err := s.Start(req)
+		result, err := s.StartFor(r.Context(), req)
+		if errors.Is(err, scan.ErrStorage) {
+			scanError(w, err)
+			return
+		}
 		if errors.Is(err, scan.ErrBusy) {
 			problem(w, 409, err.Error())
 			return
@@ -66,7 +74,7 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem) http.Handler {
 	})
 	mux.HandleFunc("GET /api/v1/scans", func(w http.ResponseWriter, r *http.Request) {
 		if displayRequested(r) {
-			write(w, 200, s.ActiveDisplay())
+			write(w, 200, s.ActiveDisplay(r.Context()))
 			return
 		}
 		v, e := s.List(r.Context(), r.URL.Query().Get("compact") == "true")
@@ -85,7 +93,7 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem) http.Handler {
 		writeScan(w, r, 200, v)
 	})
 	mux.HandleFunc("POST /api/v1/scans/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
-		if e := s.Cancel(r.PathValue("id")); e != nil {
+		if e := s.CancelFor(r.Context(), r.PathValue("id")); e != nil {
 			scanError(w, e)
 			return
 		}
@@ -126,10 +134,20 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem) http.Handler {
 					}
 				}
 			}
+			_ = controller.SetWriteDeadline(time.Time{})
 			if v.State.Terminal() {
 				return
 			}
-			if s.Wait(r.Context(), id, last) != nil {
+			// Keep idle queue subscriptions alive through reverse proxies.
+			wait, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+			err := s.Wait(wait, id, last)
+			cancel()
+			if errors.Is(err, context.DeadlineExceeded) {
+				_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
+				if _, err = io.WriteString(w, ": waiting\n\n"); err != nil || controller.Flush() != nil {
+					return
+				}
+			} else if err != nil {
 				return
 			}
 			v, e = s.Get(r.Context(), id, false)
@@ -166,6 +184,21 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem) http.Handler {
 		if r.Method != "GET" && r.Method != "HEAD" && strings.EqualFold(r.Header.Get("Sec-Fetch-Site"), "cross-site") {
 			problem(w, 403, "cross-site request denied")
 			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/v1/scans") || r.URL.Path == "/studio/" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			cookie, err := r.Cookie("tp_session")
+			var token []byte
+			if err == nil {
+				token, _ = hex.DecodeString(cookie.Value)
+			}
+			if len(token) != 32 {
+				token = make([]byte, 32)
+				rand.Read(token)
+				http.SetCookie(w, &http.Cookie{Name: "tp_session", Value: hex.EncodeToString(token), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
+			}
+			owner := sha256.Sum256(token)
+			r = r.WithContext(scan.WithOwner(r.Context(), hex.EncodeToString(owner[:])))
 		}
 		mux.ServeHTTP(w, r)
 	})

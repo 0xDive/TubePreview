@@ -122,6 +122,12 @@ func (s *Service) fetchVisits(ctx context.Context, id string, visits []visit, co
 }
 
 func (s *Service) visit(ctx context.Context, id string, v visit) metadataResult {
+	select {
+	case s.pageSlots <- struct{}{}:
+		defer func() { <-s.pageSlots }()
+	case <-ctx.Done():
+		return metadataResult{page: v, fetchErr: ctx.Err()}
+	}
 	start := time.Now()
 	body, status, err := s.client.Get(ctx, v.raw, v.locale)
 	r := metadataResult{page: v, probe: domain.Probe{Provider: v.provider, RequestedLocale: v.locale, URL: v.display, HTTPStatus: status}, fetchErr: err}

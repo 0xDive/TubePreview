@@ -36,13 +36,21 @@ func run() error {
 	if err != nil {
 		return errors.New("TUBEPREVIEW_EXPERIMENTAL must be a boolean")
 	}
+	workers, err := strconv.Atoi(env("TUBEPREVIEW_WORKERS", strconv.Itoa(scan.DefaultWorkers)))
+	if err != nil || workers < 1 || workers > 100 {
+		return errors.New("TUBEPREVIEW_WORKERS must be between 1 and 100")
+	}
+	queue, err := strconv.Atoi(env("TUBEPREVIEW_QUEUE", strconv.Itoa(scan.DefaultQueue)))
+	if err != nil || queue < 1 || queue > 10000 {
+		return errors.New("TUBEPREVIEW_QUEUE must be between 1 and 10000")
+	}
 	apiKey := os.Getenv("YOUTUBE_API_KEY")
 	db, err := store.Open(env("TUBEPREVIEW_DATA_DIR", "./data"))
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	service := scan.New(db, scan.Config{Experimental: experimental, APIKey: apiKey})
+	service := scan.New(db, scan.Config{Experimental: experimental, APIKey: apiKey, Workers: workers, Queue: queue})
 	defer service.Close()
 	srv := &http.Server{
 		Addr:              env("TUBEPREVIEW_ADDR", "127.0.0.1:8080"),
@@ -53,7 +61,7 @@ func run() error {
 	defer stop()
 	done := make(chan error, 1)
 	go func() {
-		slog.Info("TubePreview listening", "address", srv.Addr, "experimental", experimental)
+		slog.Info("TubePreview listening", "address", srv.Addr, "experimental", experimental, "workers", workers, "queue", queue)
 		done <- srv.ListenAndServe()
 	}()
 	select {
