@@ -80,7 +80,7 @@ async function copyTags() {
     <p v-else-if="notice" class="message" role="status">{{ notice }}</p>
 
     <div v-if="current" class="report">
-      <h1>{{ title }}</h1>
+      <h1 aria-live="polite">{{ current.state === 'queued' ? t('Поиск в очереди. Начнём автоматически.') : title }}</h1>
       <div v-if="active" class="progress-row">
         <progress :value="current.progress ?? 0" max="100" :aria-label="t('Ход поиска')"></progress>
         <span>{{ current.progress ?? 0 }}%</span>

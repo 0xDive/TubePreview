@@ -26,6 +26,12 @@ Open [TubePreview on localhost](http://127.0.0.1:8081). To enable discovery of l
 
 A named Docker volume holds the SQLite database and downloaded images. Stop the app with `docker compose down` to keep that volume for the next run. Configure HTTPS and authentication before exposing an instance to the internet. [Deployment guide](docs/DEPLOYMENT.md)
 
+## Concurrent searches
+
+By default each instance runs up to 10 searches and queues 1000 more in arrival order. Configure `TUBEPREVIEW_WORKERS` (1–100) and `TUBEPREVIEW_QUEUE` (1–10000) in `.env`. Queued work lives in memory. A shutdown cancels pending searches. Identical searches share one worker, and five-minute cache hits bypass the queue. Across all searches, up to 10 images and 4 metadata pages can be processed concurrently. The shared YouTube client spaces image requests by 200 ms and page requests by 350 ms per upstream across all workers.
+
+Run `TUBEPREVIEW_LOAD_TEST=1 go test -race ./internal/scan -run TestConcurrentScanBurst -v` to submit 1000 different video IDs concurrently with a simulated image provider. The test compares 10 and 100 workers, then raises the simulated image limit to 100 for a separate comparison. This measures scheduling, decoding and SQLite persistence locally. See [session and cancellation behavior](docs/API.md#concurrent-searches).
+
 ## Development
 
 Install Go, a C compiler for SQLite, Bun 1.4.5, and GNU Make. Run `make dev-backend` and `make dev-frontend` in separate terminals. Vite proxies API requests to the backend on port 8080.

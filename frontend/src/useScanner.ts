@@ -46,8 +46,14 @@ export function useScanner(resumeExisting = true) {
         if (token !== generation) return
         apply(next)
         notice.value = ''
-      } catch {
+      } catch (e) {
         if (token !== generation) return
+        if (e instanceof RequestError && e.status === 404) {
+          disconnect()
+          current.value = null
+          notice.value = t('Поиск больше недоступен. Запустите его снова.')
+          return
+        }
         notice.value = t('Связь потеряна. Повторяем подключение.')
       }
       if (token === generation) timer = setTimeout(() => { void poll() }, 1500)
@@ -90,7 +96,7 @@ export function useScanner(resumeExisting = true) {
     } catch (e) {
       if (signal.aborted) return
       if (e instanceof RequestError && e.status === 409) {
-        notice.value = t('Другой поиск ещё идёт. Подождите немного и нажмите «Найти» ещё раз.')
+        notice.value = t('Очередь поиска заполнена. Попробуйте ещё раз через минуту.')
       } else {
         error.value = message(e)
       }
