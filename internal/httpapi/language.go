@@ -34,7 +34,7 @@ var russianErrors = map[string]string{
 	"database_unavailable":      "Хранилище недоступно.",
 	"invalid video request":     "Некорректный запрос проверки ссылки.",
 	"invalid scan request":      "Некорректный запрос поиска.",
-	"another scan is running":   "Другой поиск уже выполняется.",
+	"scan queue is full":        "Очередь поиска заполнена.",
 	"history unavailable":       "История поиска недоступна.",
 	"asset not found":           "Обложка не найдена.",
 	"endpoint not found":        "Такого адреса API нет.",

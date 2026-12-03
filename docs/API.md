@@ -8,3 +8,9 @@ Production authentication is at the trusted reverse proxy. The API does not expo
 
 ## Studio display snapshots
 The studio requests `view=display` on scan creation, retrieval, and the per-scan event stream. The list operation with this view returns only active jobs. Display snapshots contain state, progress, unique full-size covers, observed titles with locale labels, and tags. Diagnostic v1 clients can still request the original snapshot. The display stream skips updates with identical display content. API errors support English (default) and Russian via Accept-Language. Machine-readable scan states and user video content keep their original values.
+
+## Concurrent searches
+
+Keep the server-issued `tp_session` cookie across creation, history, reads, SSE and cancellation. Each session receives a private scan ID. A client that loses this cookie must start a new search. Older reports without a session remain readable by their original IDs. Asset downloads continue to use content hashes.
+
+A POST returns HTTP 202 with a queued, running or cached snapshot. Subscribe immediately, including while queued. SSE comments keep idle connections alive. Matching in-flight requests share work across sessions. Canceling one session detaches it and the final cancellation stops the worker. Refresh skips persisted cache entries and can join a matching active job. HTTP 409 indicates a full queue or a shared job at its 1024-session limit.

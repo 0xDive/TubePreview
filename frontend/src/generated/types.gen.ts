@@ -281,9 +281,13 @@ export type CreateScanErrors = {
      */
     403: Error;
     /**
-     * Другое задание уже выполняется.
+     * Очередь поиска заполнена.
      */
     409: Error;
+    /**
+     * Запрос не выполнен.
+     */
+    500: Error;
 };
 
 export type CreateScanError = CreateScanErrors[keyof CreateScanErrors];

@@ -64,11 +64,31 @@ test('a closed event stream can switch to polling only once', async () => {
   assert.equal(page.session.current.value.state, 'completed')
 })
 
-test('a submitted link stays pending for manual retry when another scan owns the slot', async () => {
+test('a queued search starts automatically on the same stream', async () => {
+  const queued = { id: 'requested', state: 'queued' }
+  const start = spyOn(api, 'start').mockImplementation(async () => queued)
+  const stream = { close() {} }
+  spyOn(api, 'events').mockImplementation(() => stream)
+  const page = mountScanner(false)
+  try {
+    await flush()
+    await page.session.start('requested-video', false)
+    assert.equal(page.session.active.value, true)
+    await page.session.start('requested-video', false)
+    assert.equal(start.mock.calls.length, 1)
+    for (const state of ['running', 'completed']) {
+      stream.onmessage({ data: JSON.stringify({ ...queued, state }) })
+      assert.equal(page.session.current.value.state, state)
+    }
+    assert.equal(page.session.active.value, false)
+  } finally { page.unmount() }
+})
+
+test('a submitted link stays pending for manual retry when the queue is full', async () => {
   const history = spyOn(api, 'history').mockImplementation(async () => [running])
   const requested = { id: 'requested', state: 'completed' }
   const start = spyOn(api, 'start').mockImplementation(async () => requested)
-  start.mockImplementationOnce(async () => { throw new RequestError(409, 'another scan is running') })
+  start.mockImplementationOnce(async () => { throw new RequestError(409, 'scan queue is full') })
   const page = mountScanner(false)
   try {
     await flush()
@@ -76,7 +96,7 @@ test('a submitted link stays pending for manual retry when another scan owns the
     assert.equal(history.mock.calls.length, 0)
     assert.equal(page.session.current.value, null)
     assert.equal(page.session.error.value, '')
-    assert.match(page.session.notice.value, /Другой поиск/)
+    assert.match(page.session.notice.value, /Очередь поиска заполнена/)
     await page.session.start('requested-video', false)
     assert.equal(page.session.current.value.id, 'requested')
     assert.equal(page.session.notice.value, '')

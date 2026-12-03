@@ -14,7 +14,8 @@ func TestImageFamiliesOverlapWithoutDownloadingRedundantAlternate(t *testing.T) 
 	defer cancel()
 	started := make(chan string, 6)
 	release := make(chan struct{})
-	service := &Service{client: stubFetcher(func(ctx context.Context, raw, _ string) ([]byte, int, error) {
+	service := New(nil, Config{})
+	service.client = stubFetcher(func(ctx context.Context, raw, _ string) ([]byte, int, error) {
 		started <- raw
 		select {
 		case <-release:
@@ -22,7 +23,7 @@ func TestImageFamiliesOverlapWithoutDownloadingRedundantAlternate(t *testing.T) 
 		case <-ctx.Done():
 			return nil, 0, ctx.Err()
 		}
-	})}
+	})
 	const root = "https://i.ytimg.com/vi_lc/wS64_n65u3k/"
 	var candidates []youtube.Candidate
 	for _, lang := range []string{"ru", "es", "ar", "de", "fr"} {

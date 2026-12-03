@@ -37,14 +37,20 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(4)
 	s := &Store{db: db, assets: assets}
 	if _, err = db.Exec(`CREATE TABLE IF NOT EXISTS scans (
 		id TEXT PRIMARY KEY, created_at TEXT NOT NULL, snapshot BLOB NOT NULL
 	); CREATE INDEX IF NOT EXISTS scans_video ON scans(json_extract(snapshot, '$.videoId'));
 	CREATE TABLE IF NOT EXISTS scan_cache (
 		request_key TEXT PRIMARY KEY, scan_id TEXT NOT NULL REFERENCES scans(id), expires INTEGER NOT NULL
-	)`); err != nil {
+    );
+    CREATE TABLE IF NOT EXISTS scan_access (
+        handle TEXT PRIMARY KEY, owner TEXT NOT NULL, scan_id TEXT NOT NULL REFERENCES scans(id)
+    );
+    CREATE INDEX IF NOT EXISTS scan_report ON scan_access(scan_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS scan_owner ON scan_access(owner,scan_id)`); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -54,12 +60,46 @@ func Open(dir string) (*Store, error) {
 func (s *Store) Close() error                   { return s.db.Close() }
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 func (s *Store) Save(ctx context.Context, scan domain.Scan) error {
+	return s.SaveShared(ctx, scan, nil)
+}
+
+// SaveShared commits one report and all private handles atomically.
+func (s *Store) SaveShared(ctx context.Context, scan domain.Scan, owners map[string]string) error {
 	body, err := json.Marshal(scan)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "INSERT INTO scans(id,created_at,snapshot) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot", scan.ID, scan.CreatedAt.UTC().Format("2006-01-02T15:04:05.000000000Z"), body)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "INSERT INTO scans(id,created_at,snapshot) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot", scan.ID, scan.CreatedAt.UTC().Format("2006-01-02T15:04:05.000000000Z"), body)
+	if err != nil {
+		return err
+	}
+	for handle, owner := range owners {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO scan_access(handle,owner,scan_id) VALUES(?,?,?)", handle, owner, scan.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) Grant(ctx context.Context, handle, owner, id string) (string, error) {
+	var actual string
+	err := s.db.QueryRowContext(ctx, "INSERT INTO scan_access(handle,owner,scan_id) VALUES(?,?,?) ON CONFLICT(owner,scan_id) DO UPDATE SET owner=excluded.owner RETURNING handle", handle, owner, id).Scan(&actual)
+	return actual, err
+}
+
+func (s *Store) Resolve(ctx context.Context, owner, handle string) (string, error) {
+	var id string
+	// Legacy reports have no original session handle. Reusing one from
+	// cache creates an alias without invalidating its original URL.
+	err := s.db.QueryRowContext(ctx, `SELECT scan_id FROM scan_access WHERE owner=? AND handle=?
+        UNION ALL SELECT id FROM scans WHERE id=?
+        AND NOT EXISTS(SELECT 1 FROM scan_access WHERE handle=scans.id)`, owner, handle, handle).Scan(&id)
+	return id, err
 }
 
 type VariantHint struct {
@@ -157,15 +197,27 @@ func (s *Store) Get(ctx context.Context, id string) (domain.Scan, error) {
 }
 
 func (s *Store) List(ctx context.Context, compact bool) ([]domain.Scan, error) {
-	query := "SELECT snapshot FROM scans ORDER BY created_at DESC LIMIT 20"
+	return s.ListFor(ctx, compact, "")
+}
+
+func (s *Store) ListFor(ctx context.Context, compact bool, owner string) ([]domain.Scan, error) {
+	query := "SELECT snapshot"
 	if compact {
 		query = `SELECT json_set(snapshot,'$.probes',json(COALESCE((SELECT json_array(json(value))
 			FROM json_each(scans.snapshot,'$.probes') WHERE json_extract(value,'$.asset.sha256') IS NOT NULL LIMIT 1),'[]')),'$.warnings',json('[]'),
 			'$.metadata',json(COALESCE((SELECT json_array(json_object('provider',json_extract(value,'$.provider'),'title',json_extract(value,'$.title')))
 			FROM json_each(scans.snapshot,'$.metadata') WHERE json_extract(value,'$.title') != '' LIMIT 1),'[]')))
-			FROM scans ORDER BY created_at DESC LIMIT 20`
+			`
 	}
-	rows, err := s.db.QueryContext(ctx, query)
+	var args []any
+	if owner == "" {
+		query += " ,id FROM scans"
+	} else {
+		query += " ,handle FROM scans JOIN scan_access ON scans.id=scan_access.scan_id WHERE owner=?"
+		args = append(args, owner)
+	}
+	query += " ORDER BY created_at DESC LIMIT 20"
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -174,12 +226,14 @@ func (s *Store) List(ctx context.Context, compact bool) ([]domain.Scan, error) {
 	for rows.Next() {
 		var b []byte
 		var scan domain.Scan
-		if err := rows.Scan(&b); err != nil {
+		var handle string
+		if err := rows.Scan(&b, &handle); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(b, &scan); err != nil {
 			return nil, err
 		}
+		scan.ID = handle
 		out = append(out, scan)
 	}
 	return out, rows.Err()
@@ -207,7 +261,15 @@ func (s *Store) PutAsset(a domain.Asset, body []byte) error {
 	if err = f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), p)
+	if err := os.Rename(f.Name(), p); err != nil {
+		// A concurrent scan may have already published the same digest.
+		// Windows can reject a replacement while that file is open.
+		if info, statErr := os.Stat(p); statErr == nil && info.Mode().IsRegular() && info.Size() == int64(len(body)) {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 func (s *Store) assetPath(sha string) (string, error) {

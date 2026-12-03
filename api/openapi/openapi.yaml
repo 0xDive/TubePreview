@@ -15,9 +15,8 @@ info:
     - requestedLocale и observedLocale — разные понятия; отсутствие данных
       не означает отсутствие локализации.
     - Все даты снимков передаются в UTC (RFC 3339).
-    - Экземпляр предназначен для личного использования. Production reverse proxy
-      должен защищать приложение целиком через HTTPS и авторизацию.
-      Сам Go API не управляет пользовательскими сессиями.
+    - Обратный прокси обеспечивает HTTPS и авторизацию. API использует
+      cookie tp_session для разделения истории, событий и отмены по сеансам.
 servers:
   - url: /
     description: Текущий origin
@@ -91,7 +90,7 @@ paths:
         - $ref: '#/components/parameters/View'
       tags: [Scans]
       summary: Запустить анализ YouTube-видео
-      description: Разрешено одно активное задание на экземпляр. Пустой список локалей означает автоматический выбор; быстрый поиск использует ru, en и известные языки ролика. Полный поиск проверяет каталог.
+      description: Задания выполняются параллельно в пределах лимита и ожидают в очереди в порядке поступления. Одинаковые запросы объединяются. Сохраните cookie tp_session для доступа к своим заданиям. Пустой список локалей означает автоматический выбор; быстрый поиск использует ru, en и известные языки ролика. Полный поиск проверяет каталог.
       requestBody:
         required: true
         content:
@@ -122,12 +121,14 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '409':
-          description: Другое задание уже выполняется.
+          description: Очередь поиска заполнена.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {error: another scan is running}
+              example: {error: scan queue is full}
+        '500':
+          $ref: '#/components/responses/Error'
     get:
       operationId: listScans
       parameters:
@@ -138,7 +139,7 @@ paths:
           schema: {type: boolean, default: false}
       tags: [Scans]
       summary: Получить историю сканирований
-      description: До 20 сохранённых снимков и текущие несохранённые задания, если они есть.
+      description: До 20 сохранённых снимков и активные задания текущего сеанса.
       responses:
         '200':
           description: История.
@@ -185,7 +186,7 @@ paths:
       operationId: cancelScan
       tags: [Scans]
       summary: Запросить отмену активного задания
-      description: Ответ 202 означает запрос на отмену, а не завершённую отмену. Дождитесь терминального снимка.
+      description: Ответ 202 означает запрос на отмену, а не завершённую отмену. Дождитесь терминального снимка. Другие сеансы продолжат общий поиск.
       responses:
         '202':
           description: Отмена запрошена.

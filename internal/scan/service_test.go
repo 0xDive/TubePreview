@@ -236,7 +236,7 @@ func TestQuickSearchPrefersFullSizeForNumberedCards(t *testing.T) {
 	}
 }
 
-func TestCancelAndSingleActiveScan(t *testing.T) {
+func TestCancelAndDeduplicateScan(t *testing.T) {
 	db, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -250,8 +250,8 @@ func TestCancelAndSingleActiveScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Start(req); err != ErrBusy {
-		t.Fatalf("expected busy, got %v", err)
+	if duplicate, err := s.Start(req); err != nil || duplicate.ID != v.ID {
+		t.Fatalf("expected shared scan, got %v %v", duplicate, err)
 	}
 	if err = s.Cancel(v.ID); err != nil {
 		t.Fatal(err)
@@ -365,7 +365,7 @@ func TestChannelLookupFallsBackOnlyAfterMissingUpload(t *testing.T) {
 	base := `var ytInitialData = {"metadata":{"channelMetadataRenderer":{"externalId":"` + channel + `"}},"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[%s]}}};`
 	for _, blocked := range []bool{false, true} {
 		t.Run(fmt.Sprintf("blocked=%t", blocked), func(t *testing.T) {
-			s := &Service{}
+			s := New(nil, Config{})
 			s.client = stubFetcher(func(_ context.Context, raw, locale string) ([]byte, int, error) {
 				switch {
 				case strings.Contains(raw, "/watch?") && locale == "en":
@@ -411,7 +411,7 @@ func TestChannelLookupFallsBackOnlyAfterMissingUpload(t *testing.T) {
 func TestChannelLookupUsesSearchOwnerAfterWatchRedirect(t *testing.T) {
 	const id = "gTKS8SAwUzE"
 	const channel = "UCX6OQ3DkcsbYNE6H8uQQuVA"
-	service := &Service{}
+	service := New(nil, Config{})
 	service.client = stubFetcher(func(_ context.Context, raw, _ string) ([]byte, int, error) {
 		switch {
 		case strings.Contains(raw, "/watch?"):
@@ -605,8 +605,9 @@ func TestCompactHistoryDuringPersistence(t *testing.T) {
 	if err := db.Save(ctx, active); err != nil {
 		t.Fatal(err)
 	}
-	s.active = &job{value: active}
-	s.last = &domain.Scan{ID: "unsaved", Warnings: []string{"warning"}, Metadata: []domain.Metadata{{Title: "title", Description: "full text"}}}
+	s.active[active.ID] = &job{value: active, owners: map[string]string{active.ID: ""}}
+	last := domain.Scan{ID: "unsaved", Warnings: []string{"warning"}, Metadata: []domain.Metadata{{Title: "title", Description: "full text"}}}
+	s.unsaved = []*job{{value: last, owners: map[string]string{last.ID: ""}}}
 	rows, err := s.List(ctx, true)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("rows=%d err=%v", len(rows), err)
@@ -614,7 +615,7 @@ func TestCompactHistoryDuringPersistence(t *testing.T) {
 	if rows[0].ID != "unsaved" || len(rows[0].Warnings) != 0 || len(rows[0].Metadata) != 1 || rows[0].Metadata[0].Description != "" || rows[1].ID != "current" {
 		t.Fatalf("unexpected compact rows %+v", rows)
 	}
-	if len(s.last.Warnings) != 1 || s.last.Metadata[0].Description == "" {
+	if len(last.Warnings) != 1 || last.Metadata[0].Description == "" {
 		t.Fatal("compaction changed the full report")
 	}
 }
