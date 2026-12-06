@@ -65,9 +65,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.13'
+          python-version: '3.12'
           enable-cache: true
           cache-dependency-glob: scripts/openapi-requirements.txt
       - name: Validate OpenAPI and enforce contract coverage
-        run: uv run --no-project --python "$(command -v python3)" --with-requirements scripts/openapi-requirements.txt make check-api
+        run: uv run --no-project --no-build --with-requirements scripts/openapi-requirements.txt make check-api
       - name: Validate deployment configuration
         run: make deploy-check
