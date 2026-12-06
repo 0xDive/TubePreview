@@ -4,45 +4,64 @@ on:
     branches: [main]
   push:
     branches: [main]
-  workflow_call:
-    inputs:
-      race:
-        type: boolean
-        default: false
+    paths-ignore:
+      - README.md
+      - docs/**
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: tubepreview-checks-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.event_name == 'pull_request' && format('tubepreview-checks-pr-{0}', github.event.pull_request.number) || format('tubepreview-checks-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
-    name: Go, OpenAPI and Vue
+  changes:
+    name: Classify pull request changes
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 3
+    outputs:
+      docs-only: ${{ steps.paths.outputs.docs-only }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: '1.26.x'
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: frontend/package.json
-      - name: Go checks
+      - id: paths
+        name: Check changed paths
         env:
-          CGO_ENABLED: '1'
-          RACE: ${{ inputs.race || false }}
-        run: make check-go
-      - name: Validate OpenAPI and enforce contract coverage
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          python3 -m venv "$RUNNER_TEMP/openapi"
-          "$RUNNER_TEMP/openapi/bin/pip" install --disable-pip-version-check openapi-spec-validator==0.7.2 PyYAML==6.0.2
-          make check-api PYTHON="$RUNNER_TEMP/openapi/bin/python"
-      - name: Frontend checks and generated contract drift
-        run: make check-frontend
-      - name: Validate deployment configuration
-        run: make deploy-check
+          docs_only=false
+          # Keep the required status and run checks if the file list is incomplete.
+          if files=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100") &&
+            jq -e 'add as $files | ($files | length) > 0 and ($files | length) < 3000 and
+                   all($files[]; [.filename, (.previous_filename // .filename)] |
+                       all(. == "README.md" or startswith("docs/")))' <<< "$files" >/dev/null; then
+            docs_only=true
+          fi
+          echo "docs-only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs-only != 'true') }}
+    uses: ./.github/workflows/checks.yml
+
+  verify:
+    # Preserve the existing required status on code and documentation-only PRs.
+    name: Go, OpenAPI and Vue
+    needs: [changes, checks]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Report required status
+        env:
+          DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+        run: |
+          if [[ "$DOCS_ONLY" == true && "$CHANGES_RESULT" == success && "$CHECKS_RESULT" == skipped ]]; then
+            echo "Documentation-only change."
+          else
+            test "$CHECKS_RESULT" = success
+          fi

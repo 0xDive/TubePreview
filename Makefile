@@ -1,5 +1,6 @@
 SHELL := /bin/sh
 RACE ?= true
+GO_TEST_PACKAGES ?= ./...
 PYTHON ?= python3
 
 .PHONY: dev-backend dev-frontend verify build format generate-api check-go check-api check-frontend deploy-check
@@ -16,7 +17,7 @@ check-go:
 	go mod tidy -diff
 ifeq ($(RACE),true)
 	go vet ./...
-	go test -race ./...
+	go test -race $(GO_TEST_PACKAGES)
 else ifeq ($(RACE),false)
 	go test ./...
 else

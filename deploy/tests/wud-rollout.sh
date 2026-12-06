@@ -25,7 +25,9 @@ services:
       WUD_REGISTRY_CUSTOM_DRILL_URL: http://127.0.0.1:15100
       WUD_REGISTRY_CUSTOM_DRILL_TAGCACHETTL: "0"
       WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_FILE: /opt/tubepreview/compose.yaml
-      WUD_WATCHER_LOCAL_CRON: "* * * * *"
+      # Use seconds in the isolated fixture. Production still polls every two minutes.
+      WUD_WATCHER_LOCAL_CRON: "*/10 * * * * *"
+      WUD_WATCHER_LOCAL_JITTER: "0"
       WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_ROLLBACKINTERVAL: "1000"
 EOF
 python3 -u - > "$fixture/events" <<'PY' &

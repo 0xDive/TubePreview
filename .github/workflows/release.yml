@@ -14,13 +14,13 @@ concurrency:
 jobs:
   application:
     if: github.event_name != 'push' || github.event.deleted == false
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/checks.yml
     with:
       race: true
 
   image:
     name: Verify release image and WUD rollout
-    needs: application
+    if: github.event_name != 'push' || github.event.deleted == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -55,7 +55,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           SOURCE_SHA: ${{ steps.version.outputs.sha }}
         run: |
-          docker build --platform linux/amd64 \
+          docker build --platform linux/amd64 --build-arg VERIFY_FRONTEND=false \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$SOURCE_SHA" \
             --label "org.opencontainers.image.version=$VERSION" \
@@ -100,9 +100,9 @@ jobs:
 
   publish:
     name: Publish verified image to GHCR
-    needs: image
+    needs: [application, image]
     if: github.event_name == 'push' && github.ref_type == 'tag' && needs.image.outputs.tag != ''
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
@@ -122,6 +122,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! command -v skopeo >/dev/null; then sudo apt-get update && sudo apt-get install -y skopeo; fi
           printf '%s' "$GH_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
           bash deploy/publish-image.sh
