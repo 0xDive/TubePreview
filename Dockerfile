@@ -6,7 +6,10 @@ COPY frontend/ ./
 COPY internal/domain/preview.json /src/internal/domain/preview.json
 COPY api/openapi/openapi.yaml /src/api/openapi/openapi.yaml
 ARG VITE_PUBLIC_ORIGIN=https://tubepreview.godive.dev
-RUN bun run --bun generate:api && bun run --bun typecheck && bun run --bun build
+ARG VERIFY_FRONTEND=true
+RUN if [ "$VERIFY_FRONTEND" = true ]; then \
+      bun run --bun generate:api && bun run --bun typecheck || exit 1; \
+    fi && bun run --bun build
 
 FROM golang:1.27-alpine AS backend
 RUN apk add --no-cache build-base
