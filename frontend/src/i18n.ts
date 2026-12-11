@@ -30,18 +30,22 @@ export function coverCaption(group: Group) {
 export function localizePage() {
   const size = document.documentElement.dataset.size || ''
   const nodes = [...document.querySelectorAll<HTMLElement>('[data-copy]')]
+  const toggle = document.querySelector<HTMLButtonElement>('#language-switch')
+  toggle?.addEventListener('click', switchLocale)
   watch(locale, lang => {
     document.documentElement.lang = lang
     try { localStorage.setItem('tube:language', lang) } catch { /* Storage is optional. */ }
     for (const el of nodes) {
       const key = el.dataset.copy as keyof typeof english
-      const value = (key === 'Размер и варианты' && lang === 'ru' ? 'Основная обложка, языковые версии и другие варианты, которые удастся найти. Обычно обложки доступны в размере __PREVIEW_SIZE__. Для номерных вариантов используем крупнейшую найденную копию.' : t(key)).replace('__PREVIEW_SIZE__', size)
+      const value = t(key).replace('{size}', size)
       const attr = el.dataset.attr
       if (attr) el.setAttribute(attr, value)
       else if (el instanceof HTMLTitleElement) el.textContent = 'TubePreview | ' + value
       else el.textContent = value
     }
-    const toggle = document.querySelector('#language-switch')
-    if (toggle) toggle.textContent = lang === 'ru' ? 'English' : 'Русский'
+    if (toggle) {
+      toggle.lang = lang === 'ru' ? 'en' : 'ru'
+      toggle.querySelector('span')!.textContent = lang === 'ru' ? 'English' : 'Русский'
+    }
   }, { immediate: true })
 }

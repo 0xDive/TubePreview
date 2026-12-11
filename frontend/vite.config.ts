@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
   }
   const origin = site.origin
   const publicPages = ['/', '/privacy/', '/terms/']
+  const header = new URL('./src/site-header.html', import.meta.url)
   const footer = new URL('./src/site-footer.html', import.meta.url)
   return {
     plugins: [vue(), {
@@ -18,6 +19,7 @@ export default defineConfig(({ mode }) => {
       transformIndexHtml: html => html
         .replaceAll('__SITE_ORIGIN__', origin)
         .replaceAll('__PREVIEW_SIZE__', `${previewSize.width} × ${previewSize.height}`)
+        .replace('<!-- site-header -->', () => readFileSync(header, 'utf8'))
         .replace('<!-- site-footer -->', () => readFileSync(footer, 'utf8')),
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'robots.txt', source: `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /studio/\nDisallow: /healthz\nSitemap: ${origin}/sitemap.xml\n` })

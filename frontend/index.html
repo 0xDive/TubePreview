@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141613">
+  <meta name="theme-color" content="#101110">
   <title data-copy="Превью и теги YouTube">TubePreview | Превью и теги YouTube</title>
   <meta name="description" content="Получите превью и теги видео YouTube по ссылке или ID. Скачайте найденные обложки в доступном разрешении и скопируйте теги." data-copy="Получите превью и теги видео YouTube по ссылке или ID. Скачайте найденные обложки в доступном разрешении и скопируйте теги." data-attr="content">
   <link rel="canonical" href="__SITE_ORIGIN__/">
@@ -16,49 +16,63 @@
   <link rel="stylesheet" href="./src/styles.css">
 </head>
 <body class="landing">
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/"><img src="/mark.svg" width="32" height="32" alt="">TubePreview</a>
-      <button id="language-switch" class="text-button" type="button">English</button>
-    </div>
-  </header>
-  <main class="wrap landing-main">
+  <!-- site-header -->
+  <main id="main" class="wrap landing-main">
     <section class="home-search" id="search" aria-labelledby="home-title">
-      <div class="search-intro">
-        <h1 id="home-title" data-copy="Превью и теги YouTube">Превью и теги YouTube</h1>
-        <p data-copy="Вставьте ссылку, чтобы скачать обложки и скопировать теги.">Вставьте ссылку, чтобы скачать обложки и скопировать теги.</p>
-        <form class="search-bar" id="lookup" action="/studio/" method="get">
-          <label class="search-label" for="video-link" data-copy="Ссылка на YouTube или ID видео">Ссылка на YouTube или ID видео</label>
-          <div class="search-fields">
-            <input id="video-link" name="v" placeholder="https://youtu.be/…" aria-describedby="lookup-error" required maxlength="2048" spellcheck="false" autocomplete="off" inputmode="url">
-            <button class="primary" type="submit"><span data-copy="Найти">Найти</span><span data-copy="Проверяем…" hidden>Проверяем…</span></button>
-          </div>
-          <p id="lookup-error" class="message error" role="alert" hidden></p>
-          <label class="language-option"><input type="checkbox" name="all" value="1" aria-describedby="expanded-hint"> <span data-copy="Все превью">Все превью</span></label>
-          <p class="search-hint" id="expanded-hint" data-copy="Дополнительный поиск по языкам и вариантам может занять около минуты.">Дополнительный поиск по языкам и вариантам может занять около минуты.</p>
-        </form>
+      <div class="examples" aria-hidden="true">
+        <div class="sample road"></div>
+        <div class="sample city"></div>
+        <div class="sample mountains">
+          <svg class="play"><use href="/assets/icons.svg#play-fill"/></svg>
+        </div>
       </div>
-      <aside class="link-formats" aria-labelledby="formats-title">
-        <h2 id="formats-title" data-copy="Какие ссылки подойдут">Какие ссылки подойдут</h2>
-        <dl>
-          <div><dt data-copy="Видео">Видео</dt><dd><code>youtube.com/watch?v=…</code></dd></div>
-          <div><dt data-copy="Короткая ссылка">Короткая ссылка</dt><dd><code>youtu.be/…</code></dd></div>
-          <div><dt>Shorts</dt><dd><code>youtube.com/shorts/…</code></dd></div>
-          <div><dt data-copy="ID видео">ID видео</dt><dd data-copy="11 символов">11 символов</dd></div>
-        </dl>
-      </aside>
+      <h1 id="home-title" data-copy="Превью и теги YouTube" data-attr="aria-label"><span data-copy="Превью и теги">Превью и теги</span> <strong>YouTube</strong></h1>
+      <p class="intro" data-copy="Вставьте ссылку, чтобы скачать обложки и скопировать теги.">Вставьте ссылку, чтобы скачать обложки и скопировать теги.</p>
+      <form class="search-bar" id="lookup" action="/studio/" method="get">
+        <div class="search-fields">
+          <svg class="icon link-icon" aria-hidden="true"><use href="/assets/icons.svg#link"/></svg>
+          <label class="sr-only" for="video-link" data-copy="Ссылка на YouTube или ID видео">Ссылка на YouTube или ID видео</label>
+          <input id="video-link" name="v" placeholder="Ссылка на видео или ID" data-copy="Ссылка на видео или ID" data-attr="placeholder" aria-describedby="lookup-error" required maxlength="2048" spellcheck="false" autocomplete="off" inputmode="url">
+          <button type="button" class="edit-input" hidden>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#clipboard"/></svg>
+          </button>
+          <button class="primary" type="submit">
+            <span data-copy="Найти">Найти</span><span data-copy="Проверяем…" hidden>Проверяем…</span>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right-bold"/></svg>
+          </button>
+        </div>
+        <p id="lookup-error" class="message error" role="alert" hidden></p>
+        <div class="options">
+          <label class="language-option"><input type="checkbox" name="all" value="1" aria-describedby="expanded-hint"> <span data-copy="Все превью">Все превью</span></label>
+          <details class="link-formats">
+            <summary><span data-copy="Какие ссылки подойдут">Какие ссылки подойдут</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#caret-down"/></svg></summary>
+            <dl>
+              <div><dt data-copy="Видео">Видео</dt><dd><code>youtube.com/watch?v=…</code></dd></div>
+              <div><dt data-copy="Короткая ссылка">Короткая ссылка</dt><dd><code>youtu.be/…</code></dd></div>
+              <div><dt>Shorts</dt><dd><code>youtube.com/shorts/…</code></dd></div>
+              <div><dt data-copy="ID видео">ID видео</dt><dd data-copy="11 символов">11 символов</dd></div>
+            </dl>
+          </details>
+        </div>
+        <p class="search-hint" id="expanded-hint" data-copy="Поиск по языкам и вариантам может занять около минуты.">Поиск по языкам и вариантам может занять около минуты.</p>
+      </form>
     </section>
     <section class="guide" id="guide" aria-labelledby="guide-title">
-      <h2 id="guide-title" data-copy="Что будет в результате">Что будет в результате</h2>
-      <div class="guide-content">
-        <div>
-          <h3 data-copy="Превью">Превью</h3>
-          <p data-copy="Размер и варианты">Основная обложка, языковые версии и другие варианты, которые удастся найти. Обычно обложки доступны в размере __PREVIEW_SIZE__. Для номерных вариантов используем крупнейшую найденную копию.</p>
-        </div>
-        <div>
-          <h3 data-copy="Теги видео">Теги видео</h3>
-          <p data-copy="YouTube может отдавать ключевые слова ролика. Они собраны в один список с кнопкой для копирования. Хештеги из названия или описания сюда не входят.">YouTube может отдавать ключевые слова ролика. Они собраны в один список с кнопкой для копирования. Хештеги из названия или описания сюда не входят.</p>
-        </div>
+      <h2 class="sr-only" id="guide-title" data-copy="Что будет в результате">Что будет в результате</h2>
+      <div>
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#image"/></svg>
+        <h3 data-copy="Превью в HD">Превью в HD</h3>
+        <p data-copy="Скачайте обложку в исходном качестве, обычно до {size}.">Скачайте обложку в исходном качестве, обычно до __PREVIEW_SIZE__.</p>
+      </div>
+      <div>
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#stack"/></svg>
+        <h3 data-copy="Варианты обложек">Варианты обложек</h3>
+        <p data-copy="Сравните версии превью на разных языках.">Сравните версии превью на разных языках.</p>
+      </div>
+      <div>
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#tag"/></svg>
+        <h3 data-copy="Теги видео">Теги видео</h3>
+        <p data-copy="Скопируйте все доступные теги одним нажатием.">Скопируйте все доступные теги одним нажатием.</p>
       </div>
     </section>
   </main>
