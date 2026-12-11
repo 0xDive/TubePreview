@@ -6,11 +6,12 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	_ "golang.org/x/image/webp"
 	"image"
 	"image/draw"
 	_ "image/jpeg"
 	_ "image/png"
+
+	_ "golang.org/x/image/webp"
 
 	"github.com/0xDive/TubePreview/internal/domain"
 )
@@ -31,17 +32,34 @@ func Inspect(body []byte) (domain.Asset, error) {
 	if mime == "" {
 		return domain.Asset{}, errors.New("unsupported image format")
 	}
+	digest := sha256.Sum256(body)
+	return domain.Asset{SHA256: hex.EncodeToString(digest[:]), PixelSHA256: pixelHash(img), Width: cfg.Width, Height: cfg.Height, MIME: mime, Bytes: len(body)}, nil
+}
+
+func pixelHash(img image.Image) string {
+	bounds := img.Bounds()
 	h := sha256.New()
 	var dimensions [8]byte
-	binary.BigEndian.PutUint32(dimensions[:4], uint32(cfg.Width))
-	binary.BigEndian.PutUint32(dimensions[4:], uint32(cfg.Height))
+	binary.BigEndian.PutUint32(dimensions[:4], uint32(bounds.Dx()))
+	binary.BigEndian.PutUint32(dimensions[4:], uint32(bounds.Dy()))
 	h.Write(dimensions[:])
-	row := image.NewNRGBA(image.Rect(0, 0, cfg.Width, 1))
-	bounds := img.Bounds()
-	for y := 0; y < cfg.Height; y++ {
-		draw.Draw(row, row.Bounds(), img, image.Pt(bounds.Min.X, bounds.Min.Y+y), draw.Src)
-		h.Write(row.Pix)
+
+	// For opaque JPEG, WebP and grayscale images RGBA bytes equal NRGBA.
+	// This lets image/draw use its optimized converters with one row of memory.
+	rect := image.Rect(0, 0, bounds.Dx(), 1)
+	var dst draw.Image
+	var pixels []byte
+	switch img.(type) {
+	case *image.YCbCr, *image.Gray:
+		row := image.NewRGBA(rect)
+		dst, pixels = row, row.Pix
+	default:
+		row := image.NewNRGBA(rect)
+		dst, pixels = row, row.Pix
 	}
-	digest := sha256.Sum256(body)
-	return domain.Asset{SHA256: hex.EncodeToString(digest[:]), PixelSHA256: hex.EncodeToString(h.Sum(nil)), Width: cfg.Width, Height: cfg.Height, MIME: mime, Bytes: len(body)}, nil
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		draw.Draw(dst, rect, img, image.Pt(bounds.Min.X, y), draw.Src)
+		h.Write(pixels)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

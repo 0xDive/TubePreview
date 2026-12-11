@@ -1,4 +1,4 @@
-import { locale } from './i18n'
+import { language } from './pageLanguage'
 // Generated schema types are the only frontend wire definitions.
 import type { CancelResponse, Config, DisplayScan as Scan, Error as APIError, ScanRequest, ScanState, ValidatedVideo, VideoInput } from './generated'
 export type { DisplayScan as Scan } from './generated'
@@ -11,7 +11,7 @@ export class RequestError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
-  headers.set('Accept-Language', locale.value)
+  headers.set('Accept-Language', language)
   const response = await fetch('/api/v1' + path, { ...init, headers })
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as Partial<APIError>

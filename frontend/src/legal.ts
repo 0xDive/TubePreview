@@ -1,9 +1,6 @@
-import { watch } from 'vue'
-import { locale, localizePage } from './i18n'
-
-localizePage()
+import { localizePage } from './pageLanguage'
 
 const documents = document.querySelectorAll<HTMLElement>('[data-document]')
-watch(locale, lang => {
+localizePage(lang => {
   for (const document of documents) document.hidden = document.dataset.document !== lang
-}, { immediate: true })
+})

@@ -1,5 +1,4 @@
-import { watch } from 'vue'
-import { locale, t } from './i18n'
+import { translate as t } from './pageLanguage'
 
 export function bindInputAction(input: HTMLInputElement, onDenied: () => void) {
   const edit = input.form!.querySelector<HTMLButtonElement>('.edit-input')!
@@ -29,6 +28,5 @@ export function bindInputAction(input: HTMLInputElement, onDenied: () => void) {
   })
 
   input.addEventListener('input', updateEditButton)
-  watch(locale, updateEditButton, { immediate: true })
   return updateEditButton
 }

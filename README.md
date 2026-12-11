@@ -2,7 +2,7 @@
   <img src="frontend/public/mark.svg" width="80" height="80" alt="TubePreview logo with two stacked thumbnails">
 </p>
 <h1 align="center">TubePreview</h1>
-<p align="center">Compare YouTube thumbnails across languages, download the originals, and copy video tags.</p>
+<p align="center">Compare YouTube thumbnails across languages, download PNGs, and copy video tags.</p>
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/API.md">API</a> · <a href="docs/DEPLOYMENT.md">Deployment</a> · <a href="https://github.com/0xDive/TubePreview/issues">Report an issue</a></p>
 
 ![TubePreview home page with a YouTube link or video ID field, the All thumbnails switch, and a red Search button](docs/home.png)
@@ -11,7 +11,7 @@
 
 Paste a YouTube or Shorts link, or enter an 11-character video ID. Open **Supported links** for examples. To look for localized covers and other variants, turn on **All thumbnails** before selecting **Search**. This option requires [extended search](#quick-start) and can take about a minute.
 
-- **Thumbnails.** Select **Download** to save an image, or open it to zoom, pan, and browse with the arrow keys. For numbered variants unavailable at 1280 × 720, TubePreview shows the largest copy it finds and lists its actual dimensions.
+- **Thumbnails.** Select **Download** to save a PNG at the original resolution, or open an image to zoom, pan, and browse with the arrow keys. For numbered variants unavailable at 1280 × 720, TubePreview shows the largest copy it finds and lists its actual dimensions.
 - **Titles.** The video title appears above the gallery. If YouTube returns titles in several languages, you can compare them below the thumbnails.
 - **Tags.** Select **Copy all** to copy the available keywords as a comma-separated list.
 
