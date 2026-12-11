@@ -32,6 +32,10 @@ func main() {
 }
 
 func run() error {
+	snow, err := strconv.ParseBool(env("TUBEPREVIEW_SNOW", "true"))
+	if err != nil {
+		return errors.New("TUBEPREVIEW_SNOW must be a boolean")
+	}
 	experimental, err := strconv.ParseBool(env("TUBEPREVIEW_EXPERIMENTAL", "false"))
 	if err != nil {
 		return errors.New("TUBEPREVIEW_EXPERIMENTAL must be a boolean")
@@ -54,7 +58,7 @@ func run() error {
 	defer service.Close()
 	srv := &http.Server{
 		Addr:              env("TUBEPREVIEW_ADDR", "127.0.0.1:8080"),
-		Handler:           httpapi.New(service, db, http.Dir(env("TUBEPREVIEW_WEB_DIR", "./frontend/dist"))),
+		Handler:           httpapi.New(service, db, http.Dir(env("TUBEPREVIEW_WEB_DIR", "./frontend/dist")), snow),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

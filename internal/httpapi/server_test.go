@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/0xDive/TubePreview/internal/domain"
@@ -24,7 +25,7 @@ func TestSessionHistoryAndEvents(t *testing.T) {
 	defer db.Close()
 	service := scan.New(db, scan.Config{})
 	defer service.Close()
-	h := New(service, db, nil)
+	h := New(service, db, nil, false)
 	request := func(method, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "/api/v1/scans"+path, strings.NewReader(`{"input":"dQw4w9WgXcQ"}`))
 		if cookie != nil {
@@ -71,7 +72,7 @@ func TestAPIValidation(t *testing.T) {
 	defer db.Close()
 	s := scan.New(db, scan.Config{})
 	defer s.Close()
-	h := New(s, db, http.Dir(t.TempDir()))
+	h := New(s, db, http.Dir(t.TempDir()), false)
 	for _, c := range []struct {
 		method, path, body string
 		status             int
@@ -98,7 +99,7 @@ func TestOpenAPIDocumentation(t *testing.T) {
 	defer db.Close()
 	s := scan.New(db, scan.Config{})
 	defer s.Close()
-	h := New(s, db, http.Dir(t.TempDir()))
+	h := New(s, db, http.Dir(t.TempDir()), false)
 	for _, tc := range []struct {
 		path, contentType, marker string
 	}{
@@ -121,7 +122,7 @@ func TestOpenAPIDocumentation(t *testing.T) {
 func TestConfigReportsEnabledProviders(t *testing.T) {
 	for _, cfg := range []scan.Config{{}, {Experimental: true}, {APIKey: "test-secret"}, {Experimental: true, APIKey: "test-secret"}} {
 		s := scan.New(nil, cfg)
-		h := New(s, nil, nil)
+		h := New(s, nil, nil, false)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/config", nil))
 		var got struct {
@@ -150,7 +151,7 @@ func TestAssetDownload(t *testing.T) {
 	if err := db.PutAsset(domain.Asset{SHA256: sha}, data); err != nil {
 		t.Fatal(err)
 	}
-	handler := New(scan.New(db, scan.Config{}), db, nil)
+	handler := New(scan.New(db, scan.Config{}), db, nil, false)
 	request := func(method, digest, byteRange string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "/api/v1/assets/"+digest, nil)
 		if byteRange != "" {
@@ -191,7 +192,7 @@ func TestHistoricalBestReportPreservesEvidence(t *testing.T) {
 	if err := db.Save(context.Background(), record); err != nil {
 		t.Fatal(err)
 	}
-	h := New(scan.New(db, scan.Config{}), db, nil)
+	h := New(scan.New(db, scan.Config{}), db, nil, false)
 	for _, opt := range []string{"?best=true", ""} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scans/historical"+opt, nil))
@@ -218,7 +219,7 @@ func TestDisplayEventsAndLanguage(t *testing.T) {
 	if err = db.Save(context.Background(), v); err != nil {
 		t.Fatal(err)
 	}
-	h := New(svc, db, http.Dir(t.TempDir()))
+	h := New(svc, db, http.Dir(t.TempDir()), false)
 	for _, suffix := range []string{"", "/events"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/scans/stored"+suffix+"?view=display", nil))
@@ -238,7 +239,7 @@ func TestDisplayEventsAndLanguage(t *testing.T) {
 }
 
 func TestValidateVideoChecksSyntaxWithoutScanService(t *testing.T) {
-	h := New(nil, nil, nil)
+	h := New(nil, nil, nil, false)
 	for _, tc := range []struct {
 		body string
 		code int
@@ -255,6 +256,26 @@ func TestValidateVideoChecksSyntaxWithoutScanService(t *testing.T) {
 		h.ServeHTTP(w, req)
 		if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.want) {
 			t.Errorf("%s: status=%d body=%s", tc.body, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestSnowModule(t *testing.T) {
+	web := http.FS(fstest.MapFS{
+		"assets/snow.js": {Data: []byte("enableSnow()")},
+	})
+	for enabled, want := range map[bool]string{false: "", true: "enableSnow()"} {
+		h := New(nil, nil, web, enabled)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/assets/snow.js", nil))
+		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
+			t.Fatalf("snow=%t: unexpected response %d %v", enabled, w.Code, w.Header())
+		}
+		if w.Header().Get("Cache-Control") != "no-cache" {
+			t.Fatalf("snow=%t: browser must revalidate the module", enabled)
+		}
+		if w.Body.String() != want {
+			t.Fatalf("snow=%t: unexpected script %q", enabled, w.Body.String())
 		}
 	}
 }

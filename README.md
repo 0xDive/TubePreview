@@ -1,17 +1,21 @@
-<p align="center"><img src="frontend/public/mark.svg" width="64" height="64" alt=""></p>
+<p align="center">
+  <img src="frontend/public/mark.svg" width="80" height="80" alt="TubePreview logo with two stacked thumbnails">
+</p>
 <h1 align="center">TubePreview</h1>
-<p align="center">Find the artwork behind a YouTube video. Browse its thumbnails, download a cover, and copy its tags.</p>
+<p align="center">Compare YouTube thumbnails across languages, download the originals, and copy video tags.</p>
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/API.md">API</a> · <a href="docs/DEPLOYMENT.md">Deployment</a> · <a href="https://github.com/0xDive/TubePreview/issues">Report an issue</a></p>
 
-![TubePreview showing the original thumbnail alongside localized versions](docs/gallery.jpg)
+![TubePreview home page with a YouTube link or video ID field, the All thumbnails switch, and a red Search button](docs/home.png)
 
 ## Explore a video
 
-Paste a YouTube video link, a Shorts link, or an 11-character video ID. Select **All thumbnails** to widen the search across locales. Results depend on what YouTube serves. Finding alternate artwork does not establish whether an A/B test is running.
+Paste a YouTube or Shorts link, or enter an 11-character video ID. Open **Supported links** for examples. To look for localized covers and other variants, turn on **All thumbnails** before selecting **Search**. This option requires [extended search](#quick-start) and can take about a minute.
 
-- **Thumbnails.** Browse the main artwork, localized covers and numbered alternatives at 1280 × 720. When a numbered alternative is unavailable at full size, TubePreview tries its largest observed card image and shows the actual dimensions. Open a cover to zoom with the controls, mouse wheel, or a pinch. Drag to pan, use the arrows to browse, or download the original file.
-- **Titles.** The video title appears above the gallery. When YouTube returns multiple titles, their language variants appear together below it.
-- **Tags.** Keywords from available sources are collected into a single list. Copy them all as comma-separated text.
+- **Thumbnails.** Select **Download** to save an image, or open it to zoom, pan, and browse with the arrow keys. For numbered variants unavailable at 1280 × 720, TubePreview shows the largest copy it finds and lists its actual dimensions.
+- **Titles.** The video title appears above the gallery. If YouTube returns titles in several languages, you can compare them below the thumbnails.
+- **Tags.** Select **Copy all** to copy the available keywords as a comma-separated list.
+
+Results depend on what YouTube serves. Alternate thumbnails alone do not confirm an A/B test.
 
 ## Quick start
 
@@ -22,9 +26,15 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Open [TubePreview on localhost](http://127.0.0.1:8081). To enable discovery of localized and alternate covers, set `TUBEPREVIEW_EXPERIMENTAL=true` in `.env` and rerun the Compose command. If you have a YouTube Data API key, set `YOUTUBE_API_KEY` in the same file. [Example configuration](.env.example)
+Open [TubePreview on localhost](http://127.0.0.1:8081). To enable **All thumbnails** for localized and alternate covers, set `TUBEPREVIEW_EXPERIMENTAL=true` in `.env` and rerun the Compose command. If you have a YouTube Data API key, set `YOUTUBE_API_KEY` in the same file. [Example configuration](.env.example)
 
 A named Docker volume holds the SQLite database and downloaded images. Stop the app with `docker compose down` to keep that volume for the next run. Configure HTTPS and authentication before exposing an instance to the internet. [Deployment guide](docs/DEPLOYMENT.md)
+
+### Seasonal snow
+
+Use the snowflake in the header to turn the animation on or off in your browser. The site respects the system preference for reduced motion.
+
+To disable snow and hide the button for everyone, set `TUBEPREVIEW_SNOW=false` in `.env` and run `docker compose up -d app`. Reload the page to see the change. The image does not need to be rebuilt.
 
 ## Concurrent searches
 

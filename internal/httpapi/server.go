@@ -20,7 +20,7 @@ import (
 	"github.com/0xDive/TubePreview/internal/store"
 )
 
-func New(s *scan.Service, db *store.Store, web http.FileSystem) http.Handler {
+func New(s *scan.Service, db *store.Store, web http.FileSystem, snow bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/openapi.yaml", openapi.File("openapi.yaml"))
 	mux.HandleFunc("GET /api/docs", openapi.File("reference.html"))
@@ -167,7 +167,16 @@ func New(s *scan.Service, db *store.Store, web http.FileSystem) http.Handler {
 		http.ServeContent(w, r, "", modified, f)
 	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { problem(w, 404, "endpoint not found") })
-	mux.Handle("/", http.FileServer(web))
+	files := http.FileServer(web)
+	// Revalidate the seasonal module after a restart, even if the image is unchanged.
+	mux.HandleFunc("GET /assets/snow.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Type", "text/javascript")
+		if snow {
+			files.ServeHTTP(w, r)
+		}
+	})
+	mux.Handle("/", files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/healthz" {
 			w.Header().Add("Vary", "Accept-Language")
