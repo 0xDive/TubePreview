@@ -1,9 +1,9 @@
 import { watch } from 'vue'
+import { bindInputAction } from './inputAction'
 import { api, RequestError } from './api'
-import { localizePage, locale, switchLocale, t } from './i18n'
+import { localizePage, locale, t } from './i18n'
 
 localizePage()
-document.querySelector('#language-switch')?.addEventListener('click', switchLocale)
 
 const lookup = document.querySelector<HTMLFormElement>('#lookup')!
 const input = document.querySelector<HTMLInputElement>('#video-link')!
@@ -30,6 +30,8 @@ function restoreDraft() {
 }
 
 restoreDraft()
+const refreshAction = bindInputAction(input, () => showError('Не удалось прочитать буфер обмена. Вставьте ссылку вручную.'))
+window.addEventListener('pageshow', refreshAction)
 watch(locale, () => showError(errorKey))
 input.addEventListener('input', () => showError())
 lookup.addEventListener('submit', async event => {
