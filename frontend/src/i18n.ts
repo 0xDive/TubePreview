@@ -1,21 +1,21 @@
-import { ref, watch } from 'vue'
-import english from './en.json'
+import { ref } from 'vue'
 import type { Group } from './gallery'
+import { language, translate } from './pageLanguage'
 
-type Language = 'en' | 'ru'
-function initial(): Language {
-  try {
-    const saved = new URLSearchParams(location.search).get('lang') || localStorage.getItem('tube:language')
-    if (saved === 'en' || saved === 'ru') return saved
-    return navigator.language?.startsWith('en') ? 'en' : 'ru'
-  } catch { return 'ru' }
+export const locale = ref(language)
+export function t(key: Parameters<typeof translate>[0]) {
+  return translate(key, locale.value)
 }
-export const locale = ref<Language>(initial())
-export function switchLocale() { locale.value = locale.value === 'ru' ? 'en' : 'ru' }
-export function t(key: keyof typeof english) { return locale.value === 'en' ? english[key] : key }
+
+const names: Partial<Record<typeof language, Intl.DisplayNames>> = {}
 export function languageName(code: string) {
-  try { return new Intl.DisplayNames(locale.value, { type: 'language' }).of(code) || code } catch { return code }
+  try {
+    const lang = locale.value
+    const formatter = names[lang] ??= new Intl.DisplayNames(lang, { type: 'language' })
+    return formatter.of(code) || code
+  } catch { return code }
 }
+
 export function coverCaption(group: Group) {
   const labels = group.labels
   if (labels.some(label => label.kind === 'default')) return t('Основная обложка')
@@ -26,26 +26,4 @@ export function coverCaption(group: Group) {
   if (language) return language
   if (locales.size > 1) return t('Языковая версия')
   return labels.some(label => label.kind === 'generated_frame') ? t('Кадр из видео') : t('Основная обложка')
-}
-export function localizePage() {
-  const size = document.documentElement.dataset.size || ''
-  const nodes = [...document.querySelectorAll<HTMLElement>('[data-copy]')]
-  const toggle = document.querySelector<HTMLButtonElement>('#language-switch')
-  toggle?.addEventListener('click', switchLocale)
-  watch(locale, lang => {
-    document.documentElement.lang = lang
-    try { localStorage.setItem('tube:language', lang) } catch { /* Storage is optional. */ }
-    for (const el of nodes) {
-      const key = el.dataset.copy as keyof typeof english
-      const value = t(key).replace('{size}', size)
-      const attr = el.dataset.attr
-      if (attr) el.setAttribute(attr, value)
-      else if (el instanceof HTMLTitleElement) el.textContent = 'TubePreview | ' + value
-      else el.textContent = value
-    }
-    if (toggle) {
-      toggle.lang = lang === 'ru' ? 'en' : 'ru'
-      toggle.querySelector('span')!.textContent = lang === 'ru' ? 'English' : 'Русский'
-    }
-  }, { immediate: true })
 }

@@ -48,6 +48,7 @@ func Display(s Scan) DisplayScan {
 			d.Titles[i].Locales = append(d.Titles[i].Locales, lang)
 		}
 	}
+	var seenTags map[string]bool
 	for _, m := range s.Metadata {
 		add(m.Title, m.TitleLocale)
 		langs := make([]string, 0, len(m.Translations))
@@ -61,9 +62,14 @@ func Display(s Scan) DisplayScan {
 		if m.Provider == "data-api" || m.Provider == "watch-page" {
 			d.TagsKnown = true
 		}
+		if len(m.Tags) > 0 && seenTags == nil {
+			seenTags = make(map[string]bool, len(m.Tags))
+			d.Tags = make([]string, 0, len(m.Tags))
+		}
 		for _, tag := range m.Tags {
 			tag = strings.TrimSpace(tag)
-			if tag != "" && !slices.Contains(d.Tags, tag) {
+			if tag != "" && !seenTags[tag] {
+				seenTags[tag] = true
 				d.Tags = append(d.Tags, tag)
 			}
 		}
