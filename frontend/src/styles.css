@@ -1,4 +1,5 @@
 @layer reset, base, components, responsive;
+@import './snow.css';
 
 @font-face {
   font-family: Onest;

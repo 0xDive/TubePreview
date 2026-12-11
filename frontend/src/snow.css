@@ -1,0 +1,66 @@
+@layer components {
+  #snow-toggle[hidden] { display: none }
+  #snow-toggle {
+    justify-content: center;
+    width: 40px;
+    margin-inline: -8px;
+    color: var(--muted);
+  }
+  #snow-toggle::before {
+    content: '';
+    width: 22px;
+    height: 22px;
+    background: currentColor;
+    mask: url('./media/snowflake.svg') center / contain no-repeat;
+  }
+  #snow-toggle[aria-pressed=true] { color: var(--text) }
+  #snow-toggle:hover { color: var(--accent-text) }
+  #snow-toggle[aria-pressed=false]::after {
+    content: '';
+    position: absolute;
+    width: 25px;
+    height: 2px;
+    transform: rotate(-45deg);
+    background: currentColor;
+    box-shadow: 0 0 0 2px var(--canvas);
+  }
+  .snow {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    mask-image: linear-gradient(to right, #000 4%, #0003 35% 65%, #000 96%);
+  }
+  .snow span {
+    position: absolute;
+    top: -24px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: white;
+    animation: snowfall var(--fall-time) linear var(--offset) infinite,
+               sway calc(var(--fall-time) / 4) ease-in-out var(--offset) infinite alternate;
+  }
+  .snow span:nth-child(4n+1) {
+    border-radius: 0;
+    background: url('./media/snowflake.svg') center / contain no-repeat;
+  }
+  @keyframes snowfall {
+    to { transform: translateY(calc(100dvh + 48px)) rotate(160deg) }
+  }
+  @keyframes sway {
+    from { translate: 0 }
+    to { translate: var(--drift) }
+  }
+  html:has(.viewer[open]) .snow { display: none }
+  @media (max-width: 680px) {
+    .snow { opacity: .7 }
+    .snow span:nth-child(4n+1) { max-width: 13px }
+  }
+  @media (max-width: 360px) {
+    .header-actions:has(#snow-toggle:not([hidden]))::before { display: none }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .snow, #snow-toggle { display: none }
+  }
+}
