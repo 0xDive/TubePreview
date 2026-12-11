@@ -305,7 +305,13 @@ html:has(.viewer[open]) { overflow: hidden; }
 .viewer-caption span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .viewer-caption span + span { white-space: nowrap; opacity: .8; }
 .viewer-actions { right: var(--edge); top: var(--edge); gap: 8px; }
-.viewer button, .viewer-actions a {
+button[aria-busy="true"] { opacity: .65; cursor: progress }
+.download-error { font-size: .875rem; color: var(--danger) }
+.viewer-actions .download-error {
+  position: absolute; right: 0; top: 52px; width: min(280px, 85vw);
+  background: var(--glass); color: white; border-radius: 8px; padding: 12px;
+}
+.viewer button {
   display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0;
   border-radius: 50%; background: var(--glass); color: white; cursor: pointer; font: inherit;
 }
@@ -317,5 +323,5 @@ html:has(.viewer[open]) { overflow: hidden; }
 .viewer-zoom output { min-width: 4ch; text-align: center; font-size: .875rem; }
 .viewer-zoom button { background: transparent; font-size: 1.5rem; }
 .viewer button:disabled { opacity: .38; cursor: default; }
-.viewer button:enabled:hover, .viewer-actions a:hover { background: var(--action); }
+.viewer button:enabled:hover { background: var(--action); }
 .viewer :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }

@@ -77,6 +77,8 @@ Make targets define the application checks. CI chooses the Go race setting and p
 
 ## ADR-010: Report and download views
 
+The asset endpoint serves the original files. The gallery and viewer download PNGs directly and convert JPEG and WebP to PNG in the browser on demand, using the displayed image at its natural resolution.
+
 The scan service returns an independent snapshot for full and highest-rendition reads. YouTube filename families determine historical rendition ranking. The HTTP adapter selects the requested view and handles range and conditional responses using an open file from the store. Only the store resolves digest paths and opens asset files. The dependency check prevents a direct import of the YouTube adapter by HTTP handlers.
 
 ## ADR-011: Preview size

@@ -35,6 +35,8 @@
   "Предыдущая": "Previous thumbnail",
   "Следующая": "Next thumbnail",
   "Скачать": "Download",
+  "Скачать PNG": "Download PNG",
+  "Не удалось создать PNG. Попробуйте ещё раз.": "Could not create the PNG. Please try again.",
   "Вариант": "Variant",
   "Кадр из видео": "Video frame",
   "Языковая версия": "Localized thumbnail",

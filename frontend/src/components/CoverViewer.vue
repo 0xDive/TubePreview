@@ -3,10 +3,12 @@ import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { api } from '../api'
 import { coverCaption, t } from '../i18n'
 import type { Group } from '../gallery'
+import DownloadCover from './DownloadCover.vue'
 
 const props = defineProps<{ covers: Group[] }>()
 const dialog = ref<HTMLDialogElement>()
 const stage = ref<HTMLElement>()
+const image = ref<HTMLImageElement>()
 const index = ref(0)
 const cover = computed(() => props.covers[index.value])
 const fit = ref(1)
@@ -133,7 +135,7 @@ defineExpose({ open })
         @wheel.prevent="wheel" @pointerdown="down" @pointermove="drag" @pointerup="release"
         @pointercancel="release" @lostpointercapture="release"
         @dblclick.prevent="zoom(scale > fit ? fit : Math.max(1, fit * 2), { x: $event.clientX, y: $event.clientY })">
-        <img :src="api.asset(cover.asset.sha256)" :alt="coverCaption(cover)" draggable="false"
+        <img :key="cover.asset.sha256" ref="image" :src="api.asset(cover.asset.sha256)" :alt="coverCaption(cover)" draggable="false"
           :width="cover.asset.width" :height="cover.asset.height"
           :style="{ transform: 'translate(-50%, -50%) translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')' }">
       </div>
@@ -142,9 +144,7 @@ defineExpose({ open })
         <span v-if="covers.length > 1">{{ index + 1 }} / {{ covers.length }}</span>
       </div>
       <div class="viewer-actions">
-        <a :href="api.asset(cover.asset.sha256)" :download="cover.asset.sha256 + '.' + cover.asset.mime.split('/')[1]?.replace('jpeg', 'jpg')" :aria-label="t('Скачать')" :title="t('Скачать')">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
-        </a>
+        <DownloadCover :asset="cover.asset" :image="image" />
         <button autofocus :aria-label="t('Закрыть')" :title="t('Закрыть')" @click="dialog?.close()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
         </button>
