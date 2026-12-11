@@ -12,7 +12,7 @@
     "generate:api": "openapi-ts"
   },
   "dependencies": {
-    "vue": "3.5.46"
+    "vue": "3.5.47"
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "0.99.0",
