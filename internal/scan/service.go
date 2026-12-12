@@ -53,6 +53,7 @@ type Service struct {
 type job struct {
 	owners             map[string]string // private handle -> browser session
 	locales            []string
+	card               youtube.Candidate
 	started, finishing bool
 	key                string
 	value              domain.Scan
@@ -130,7 +131,12 @@ func (s *Service) StartFor(ctx context.Context, req domain.Request) (domain.Scan
 	if len(locales) == 0 && req.Mode == domain.Deep {
 		locales = youtube.Locales()
 	}
-	key := strings.Join([]string{"discovery-v12", id, string(req.Mode), strconv.FormatBool(s.cfg.Experimental), strconv.FormatBool(s.cfg.APIKey != ""), strings.Join(locales, ",")}, "/")
+	key := strings.Join([]string{"discovery-v13", id, string(req.Mode), strconv.FormatBool(s.cfg.Experimental), strconv.FormatBool(s.cfg.APIKey != ""), strings.Join(locales, ",")}, "/")
+	_, card := youtube.CardInput(req.Input)
+	if card.URL != "" {
+		// A concurrent scan for the video alone would never see this signature.
+		key += "/" + card.URL
+	}
 	// Serialize cache misses with publication so a completed job cannot slip
 	// between the SQLite lookup and in-flight registration. Progress uses mu only.
 	gate := s.admission(key)
@@ -145,7 +151,7 @@ func (s *Service) StartFor(ctx context.Context, req domain.Request) (domain.Scan
 	if closed {
 		return domain.Scan{}, ErrBusy
 	}
-	if !req.Refresh {
+	if !req.Refresh && card.URL == "" {
 		cached, err := s.db.Recent(ctx, key, time.Now())
 		if err == nil {
 			if owner != "" {
@@ -184,7 +190,7 @@ func (s *Service) StartFor(ctx context.Context, req domain.Request) (domain.Scan
 	if len(s.pending) >= s.cfg.Queue {
 		return domain.Scan{}, ErrBusy
 	}
-	j := &job{changed: make(chan struct{}), key: key, value: value, locales: locales, owners: map[string]string{value.ID: owner}}
+	j := &job{changed: make(chan struct{}), key: key, value: value, locales: locales, card: card, owners: map[string]string{value.ID: owner}}
 	s.active[value.ID] = j
 	s.byKey[key] = j
 	s.pending = append(s.pending, j)
@@ -454,7 +460,7 @@ func (s *Service) finish(j *job, canceled bool) {
 			finished.State = domain.Partial
 		}
 		finished.Warnings = append(finished.Warnings, "Scan history could not be saved; result is temporarily available in memory.")
-	} else if finished.Reusable() {
+	} else if j.card.URL == "" && finished.Reusable() {
 		if err := s.db.Remember(persistCtx, j.key, finished); err != nil {
 			slog.Warn("save scan cache", "error", err)
 		}

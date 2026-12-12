@@ -102,3 +102,15 @@ test('a submitted link stays pending for manual retry when the queue is full', a
     assert.equal(page.session.notice.value, '')
   } finally { page.unmount() }
 })
+
+test('identical artwork keeps every numbered label alongside the default', async () => {
+  const { coverCaption, locale } = await import('../src/i18n.ts')
+  const previous = locale.value
+  try {
+    locale.value = 'ru'
+    const labels = [{ kind: 'default' }, { variant: 3 }, { variant: 1 }, { variant: 3 }]
+    assert.equal(coverCaption({ labels }), 'Основная обложка, Вариант 1, Вариант 3')
+  } finally {
+    locale.value = previous
+  }
+})

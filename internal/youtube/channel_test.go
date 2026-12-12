@@ -12,6 +12,11 @@ func TestChannelCards(t *testing.T) {
 	const id = "6C-xmYnZ_Rc"
 	const signed = "https://i.ytimg.com/vi/6C-xmYnZ_Rc/hq720_custom_2.jpg?sqp=abc&rs=signed"
 	const lockup = `{"richItemRenderer":{"content":{"lockupViewModel":{"contentId":"6C-xmYnZ_Rc","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","metadata":{"lockupMetadataViewModel":{"title":{"content":"Alternative"}}},"contentImage":{"thumbnailViewModel":{"image":{"sources":[{"url":"` + signed + `","width":720}]}}}}}}}`
+	search := `var ytInitialData = ` + lockup + `;`
+	meta, images, err := ParseSearch([]byte(search), id, "en")
+	if err != nil || len(meta) != 1 || meta[0].Title != "Alternative" || len(images) != 1 || images[0].URL != signed {
+		t.Fatalf("search lockup: %+v %+v %v", meta, images, err)
+	}
 	const page = `var ytInitialData = {"metadata":{"channelMetadataRenderer":{"externalId":"` + channel + `"}},"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"selected":true,"content":{"richGridRenderer":{"contents":[` + lockup + `]}}}}]}}};`
 	m, c, err := ParseChannel([]byte(page), channel, id, "ru")
 	if err != nil || len(m) != 1 || len(c) != 1 || c[0].Width != 720 || c[0].URL != signed || m[0].Title != "Alternative" || m[0].TitleLocale != "ru" || len(m[0].ThumbnailURLs) != 1 || m[0].ThumbnailURLs[0] != signed || Describe(c[0]).Variant != 2 {

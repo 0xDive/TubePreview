@@ -108,7 +108,15 @@ func Display(s Scan) DisplayScan {
 	return d
 }
 
+func CardProvider(provider string) bool {
+	switch provider {
+	case "channel-card", "search-card", "watch-page", "recent-card", "input-card":
+		return true
+	}
+	return false
+}
+
 func isCardRendition(p Probe) bool {
-	return p.Variant > 0 && (p.Provider == "channel-card" || p.Provider == "search-card") &&
+	return p.Variant > 0 && CardProvider(p.Provider) &&
 		p.Asset.Width > 0 && p.Asset.Height > 0 && p.Asset.Width <= previewSize.Width && p.Asset.Height <= previewSize.Height
 }

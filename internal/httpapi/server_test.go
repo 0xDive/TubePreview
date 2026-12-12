@@ -39,7 +39,7 @@ func TestSessionHistoryAndEvents(t *testing.T) {
 	if err := db.Save(t.Context(), v); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Remember(t.Context(), "discovery-v12/dQw4w9WgXcQ/quick/false/false/", v); err != nil {
+	if err := db.Remember(t.Context(), "discovery-v13/dQw4w9WgXcQ/quick/false/false/", v); err != nil {
 		t.Fatal(err)
 	}
 	post := request("POST", "", nil)

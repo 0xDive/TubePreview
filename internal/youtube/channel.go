@@ -13,7 +13,7 @@ const channelIDExpr = "UC[A-Za-z0-9_-]{22}"
 
 var channelIDPattern = regexp.MustCompile("^" + channelIDExpr + "$")
 var channelPagePath = regexp.MustCompile("^/channel/" + channelIDExpr + "/(videos|search)$")
-var ErrCardMissing = errors.New("target video card was not observed on this channel page")
+var ErrCardMissing = errors.New("target video card was not observed")
 
 func ValidChannelID(channel string) bool { return channelIDPattern.MatchString(channel) }
 
@@ -39,14 +39,15 @@ type cardSection struct {
 	ItemSectionRenderer *struct{ Contents []cardSection }
 	VideoRenderer       *videoCard
 	GridVideoRenderer   *videoCard
-	LockupViewModel     *struct {
-		ContentID, ContentType string
-		Metadata               struct {
-			LockupMetadataViewModel struct{ Title struct{ Content string } }
-		}
-		ContentImage struct {
-			ThumbnailViewModel struct{ Image struct{ Sources []rendition } }
-		}
+	LockupViewModel     *lockupCard
+}
+type lockupCard struct {
+	ContentID, ContentType string
+	Metadata               struct {
+		LockupMetadataViewModel struct{ Title struct{ Content string } }
+	}
+	ContentImage struct {
+		ThumbnailViewModel struct{ Image struct{ Sources []rendition } }
 	}
 }
 type videoCard struct {

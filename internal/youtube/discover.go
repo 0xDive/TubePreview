@@ -135,14 +135,25 @@ func (c Candidate) MayBePreviewSize() bool {
 	return (c.Width == size.Width && c.Height == size.Height) || maxres
 }
 
-// A smaller rendition is eligible only when its own target card supplied it.
+// Signed hq720 URLs sometimes have no dimensions in the source card.
+// Only accept a known card size after decoding those responses.
 func (c Candidate) IsCardVariantFallback() bool {
-	if c.Provider != "channel-card" && c.Provider != "search-card" {
+	if !domain.CardProvider(c.Provider) || Describe(c).Variant == 0 || c.MayBePreviewSize() {
 		return false
 	}
 	size := domain.PreviewSize()
-	return c.Width > 0 && c.Height > 0 && c.Width <= size.Width && c.Height <= size.Height &&
-		(c.Width < size.Width || c.Height < size.Height) && Describe(c).Variant > 0 && !c.MayBePreviewSize()
+	if c.Width == 0 || c.Height == 0 {
+		u, err := url.Parse(c.URL)
+		return err == nil && strings.HasPrefix(path.Base(u.Path), "hq720_custom_") && u.Query().Get("rs") != ""
+	}
+	return c.Width > 0 && c.Height > 0 && c.Width <= size.Width && c.Height <= size.Height
+}
+
+func (c Candidate) MatchesCard(a domain.Asset) bool {
+	if !c.IsCardVariantFallback() || (c.Width != 0 && c.Width != a.Width) || (c.Height != 0 && c.Height != a.Height) {
+		return false
+	}
+	return (c.Width > 0 && c.Height > 0) || (a.Width == 720 && a.Height == 404) || (a.Width == 360 && a.Height == 202)
 }
 
 func Standard(id string, deep bool) []Candidate {
@@ -272,8 +283,8 @@ func ParseWatch(body []byte, id, locale, region string) (domain.Metadata, []Cand
 	return meta, out, nil
 }
 
-func SearchURL(id, locale string) string {
-	return "https://www.youtube.com/results?" + url.Values{"search_query": {id}, "hl": {locale}}.Encode()
+func SearchURL(query, locale string) string {
+	return "https://www.youtube.com/results?" + url.Values{"search_query": {query}, "hl": {locale}}.Encode()
 }
 
 // Read observed title/thumbnail pairs only from renderers matching the requested ID.
@@ -292,19 +303,28 @@ func ParseSearch(body []byte, id, locale string) ([]domain.Metadata, []Candidate
 				walk(v)
 			}
 		case map[string]any:
-			if n["videoId"] == id {
-				if t, ok := n["thumbnail"].(map[string]any); ok {
-					b, _ := json.Marshal(t)
-					var th thumbnails
-					if json.Unmarshal(b, &th) == nil {
-						found := candidates(slices.Values(th.Thumbnails), id, "search-card", locale, "")
-						urls = append(urls, found...)
-						if title := rendererText(n["title"]); title != "" && len(found) > 0 {
-							m := cardMetadata(title, locale, "search-card", found)
-							m.ChannelID = searchCardOwner(n)
-							metadata = append(metadata, m)
-						}
+			if n["videoId"] == id || (n["contentId"] == id && n["contentType"] == "LOCKUP_CONTENT_TYPE_VIDEO") {
+				title := rendererText(n["title"])
+				var th thumbnails
+				if n["videoId"] == id {
+					b, _ := json.Marshal(n["thumbnail"])
+					if json.Unmarshal(b, &th) != nil {
+						th = thumbnails{}
 					}
+				} else {
+					b, _ := json.Marshal(n)
+					var card lockupCard
+					if json.Unmarshal(b, &card) == nil {
+						title = card.Metadata.LockupMetadataViewModel.Title.Content
+						th.Thumbnails = card.ContentImage.ThumbnailViewModel.Image.Sources
+					}
+				}
+				found := candidates(slices.Values(th.Thumbnails), id, "search-card", locale, "")
+				urls = append(urls, found...)
+				if title != "" && len(found) > 0 {
+					m := cardMetadata(title, locale, "search-card", found)
+					m.ChannelID = searchCardOwner(n)
+					metadata = append(metadata, m)
 				}
 			}
 			for _, v := range n {
@@ -314,7 +334,7 @@ func ParseSearch(body []byte, id, locale string) ([]domain.Metadata, []Candidate
 	}
 	walk(root)
 	if len(urls) == 0 {
-		return nil, nil, errors.New("target video card was not observed")
+		return nil, nil, ErrCardMissing
 	}
 	return metadata, urls, nil
 }

@@ -124,9 +124,10 @@ func (s *Service) fetchImageBatch(ctx context.Context, candidates []youtube.Cand
 // A single scan coordinator owns this collection. Transfer workers never
 // mutate its URL and decoded-family sets.
 type imageCollection struct {
-	service        *Service
-	job            *job
-	seen, retained map[string]bool
+	service  *Service
+	job      *job
+	seen     map[string]bool
+	retained map[string]domain.Asset
 }
 
 func (c *imageCollection) collect(ctx context.Context, candidates []youtube.Candidate, publish func(domain.Probe)) {
@@ -140,7 +141,9 @@ func (c *imageCollection) collect(ctx context.Context, candidates []youtube.Cand
 		}
 		// Different signed URLs in a page can identify distinct artwork.
 		direct := candidate.Provider == "watch-page" || candidate.Provider == "channel-card" || candidate.Provider == "search-card" || candidate.Provider == "data-api"
-		if (!direct || fallback) && c.retained[candidate.Family()] {
+		best := c.retained[candidate.Family()]
+		size := domain.Asset{Width: candidate.Width, Height: candidate.Height}
+		if (fallback && best.Width > 0 && !size.LargerThan(best)) || (!direct && best.IsPreviewSize()) {
 			return false
 		}
 		c.seen[candidate.URL] = true
@@ -153,7 +156,7 @@ func (c *imageCollection) collect(ctx context.Context, candidates []youtube.Cand
 			if len(c.retained) == 0 {
 				slog.Info("first thumbnail", "scan", c.job.value.ID, "elapsed_ms", time.Since(c.job.value.CreatedAt).Milliseconds())
 			}
-			c.retained[r.candidate.Family()] = true
+			c.retained[r.candidate.Family()] = *p.Asset
 		}
 		publish(p)
 	})
@@ -170,7 +173,7 @@ func (c *imageCollection) inspect(r imageResult) domain.Probe {
 	switch {
 	case err != nil:
 		p.Outcome, p.Note = domain.OutcomeInvalidImage, err.Error()
-	case !a.IsPreviewSize() && !(r.candidate.IsCardVariantFallback() && a.Width == r.candidate.Width && a.Height == r.candidate.Height):
+	case !a.IsPreviewSize() && !r.candidate.MatchesCard(a):
 		size := domain.PreviewSize()
 		p.Note = fmt.Sprintf("thumbnail is not %dx%d", size.Width, size.Height)
 	default:
@@ -198,7 +201,7 @@ func (c *imageCollection) recheckLocalized(ctx context.Context, locales []string
 		if !youtube.ValidLocale(hint.RequestedLocale) || !youtube.ValidThumbnail(candidate.URL, id) || youtube.Describe(candidate).ObservedLocale != hint.Locale {
 			continue
 		}
-		if !c.retained[candidate.Family()] {
+		if !c.retained[candidate.Family()].IsPreviewSize() {
 			candidates = append(candidates, candidate)
 		}
 	}
@@ -212,20 +215,36 @@ func (c *imageCollection) recheckLocalized(ctx context.Context, locales []string
 	return fallback
 }
 
-func (c *imageCollection) recheckVariants(ctx context.Context, locales []string, publish func(domain.Probe), done func() bool) {
-	hints, err := c.service.db.RecentVariants(ctx, c.job.value.VideoID)
+// Defer smaller historical cards until current full-size URLs have had a chance.
+func (c *imageCollection) recheckVariants(ctx context.Context, locales []string, automatic bool, publish func(domain.Probe)) []youtube.Candidate {
+	id := c.job.value.VideoID
+	hints, err := c.service.db.RecentVariants(ctx, id)
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("read variant hints", "error", err)
 	}
-	size := domain.PreviewSize()
+	var full, small []youtube.Candidate
 	for _, hint := range hints {
-		candidate := youtube.Candidate{Provider: "recent-card", URL: hint.URL, Locale: hint.Locale, Width: size.Width, Height: size.Height}
-		if !slices.Contains(locales, candidate.Locale) || !youtube.ValidThumbnail(candidate.URL, c.job.value.VideoID) || c.retained[candidate.Family()] {
+		candidate := youtube.Candidate{Provider: "recent-card", URL: hint.URL, Locale: hint.Locale, Width: hint.Width, Height: hint.Height}
+		if !youtube.ValidThumbnail(candidate.URL, id) {
 			continue
 		}
-		c.collect(ctx, []youtube.Candidate{candidate}, publish)
-		if done() || ctx.Err() != nil {
-			break
+		p := youtube.Describe(candidate)
+		if hint.Locale == "" {
+			if cardID, _ := youtube.CardInput(hint.URL); cardID != id {
+				continue
+			}
+		} else if !youtube.ValidLocale(hint.Locale) || (!slices.Contains(locales, hint.Locale) && (!automatic || p.Kind != domain.ThumbnailVariant)) {
+			continue
+		}
+		if p.Variant == 0 {
+			continue
+		}
+		if candidate.IsCardVariantFallback() {
+			small = append(small, candidate)
+		} else {
+			full = append(full, candidate)
 		}
 	}
+	c.collect(ctx, full, publish)
+	return small
 }

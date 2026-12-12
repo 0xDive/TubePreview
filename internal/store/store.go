@@ -78,6 +78,17 @@ func (s *Store) SaveShared(ctx context.Context, scan domain.Scan, owners map[str
 	if err != nil {
 		return err
 	}
+	// A newly supplied working signature must be visible to a subsequent
+	// video lookup even if an earlier scan was cached without it.
+	for _, p := range scan.Probes {
+		if p.Provider == "input-card" && p.Asset != nil && p.Variant > 0 {
+			if _, err = tx.ExecContext(ctx, `DELETE FROM scan_cache WHERE scan_id IN
+    (SELECT id FROM scans WHERE json_extract(snapshot,'$.videoId')=?)`, scan.VideoID); err != nil {
+				return err
+			}
+			break
+		}
+	}
 	for handle, owner := range owners {
 		if _, err = tx.ExecContext(ctx, "INSERT INTO scan_access(handle,owner,scan_id) VALUES(?,?,?)", handle, owner, scan.ID); err != nil {
 			return err
@@ -103,7 +114,8 @@ func (s *Store) Resolve(ctx context.Context, owner, handle string) (string, erro
 }
 
 type VariantHint struct {
-	URL, Locale string
+	URL, Locale   string
+	Width, Height int
 }
 
 // Recent card URLs are hints, never cached evidence in a refreshed report.
@@ -114,16 +126,17 @@ func (s *Store) RecentVariants(ctx context.Context, id string) ([]VariantHint, e
 	size := domain.PreviewSize()
 	rows, err := s.db.QueryContext(ctx, `WITH urls AS (
   SELECT json_extract(p.value,'$.url') AS url, json_extract(p.value,'$.variant') AS number,
-   json_extract(p.value,'$.requestedLocale') AS locale,
+   coalesce(json_extract(p.value,'$.requestedLocale'),'') AS locale,
+   json_extract(p.value,'$.asset.width') AS width, json_extract(p.value,'$.asset.height') AS height,
    max(scans.created_at) AS observed
   FROM scans JOIN json_each(scans.snapshot,'$.probes') AS p
   WHERE json_extract(scans.snapshot,'$.videoId')=?
-   AND json_extract(p.value,'$.provider') IN ('channel-card','search-card','recent-card')
-   AND json_extract(p.value,'$.variant')>0 AND json_extract(p.value,'$.asset.width')=? AND json_extract(p.value,'$.asset.height')=?
+   AND json_extract(p.value,'$.provider') IN ('channel-card','search-card','watch-page','recent-card','input-card')
+   AND json_extract(p.value,'$.variant')>0 AND width BETWEEN 1 AND ? AND height BETWEEN 1 AND ?
   GROUP BY url,number,locale
  ), ranked AS (
   SELECT *, row_number() OVER (PARTITION BY number,locale ORDER BY observed DESC,url) AS rank FROM urls
- ) SELECT url,locale FROM ranked WHERE rank<=2 ORDER BY rank,observed DESC,number`, id, size.Width, size.Height)
+ ) SELECT url,locale,width,height FROM ranked WHERE rank<=2 ORDER BY width DESC,height DESC,rank,observed DESC,number`, id, size.Width, size.Height)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +144,7 @@ func (s *Store) RecentVariants(ctx context.Context, id string) ([]VariantHint, e
 	var out []VariantHint
 	for rows.Next() {
 		var p VariantHint
-		if err := rows.Scan(&p.URL, &p.Locale); err != nil {
+		if err := rows.Scan(&p.URL, &p.Locale, &p.Width, &p.Height); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

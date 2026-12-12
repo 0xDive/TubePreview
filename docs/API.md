@@ -6,8 +6,10 @@ Regenerate the frontend types using Hey API from the repository root with `cd fr
 
 Production authentication is at the trusted reverse proxy. The API does not expose a server-side deploy or arbitrary URL-fetch endpoint.
 
+The video input also accepts a public signed card URL of the form `https://i.ytimg.com/vi/{videoId}/hq720_custom_{1|2|3}.jpg?sqp=…&rs=…`. Supply the original query intact. Validation extracts the video ID without a network request. A scan verifies the image and can reuse its URL as a hint in subsequent extended searches.
+
 ## Studio display snapshots
-The studio requests `view=display` on scan creation, retrieval, and the per-scan event stream. The list operation with this view returns only active jobs. Display snapshots contain state, progress, unique full-size covers, observed titles with locale labels, and tags. Diagnostic v1 clients can still request the original snapshot. The display stream skips updates with identical display content. API errors support English (default) and Russian via Accept-Language. Machine-readable scan states and user video content keep their original values.
+The studio requests `view=display` on scan creation, retrieval, and the per-scan event stream. The list operation with this view returns only active jobs. Display snapshots contain state, progress, unique covers at the best available size per variant, observed titles with locale labels, and tags. Diagnostic v1 clients can still request the original snapshot. The display stream skips updates with identical display content. API errors support English (default) and Russian via Accept-Language. Machine-readable scan states and user video content keep their original values.
 
 ## Concurrent searches
 

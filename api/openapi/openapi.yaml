@@ -353,7 +353,7 @@ components:
           type: string
           minLength: 1
           maxLength: 2048
-          description: YouTube URL или Video ID из 11 символов.
+          description: Ссылка на видео YouTube, ID из 11 символов или подписанная ссылка i.ytimg.com на hq720_custom_N.jpg.
         mode:
           $ref: '#/components/schemas/Mode'
           default: quick
