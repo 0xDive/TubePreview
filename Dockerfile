@@ -16,6 +16,9 @@ RUN apk add --no-cache build-base
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+# Keep the expensive SQLite compilation in a layer the registry cache can
+# restore even when application sources change. Match the final build flags.
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" github.com/mattn/go-sqlite3 net/http
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY api/ ./api/

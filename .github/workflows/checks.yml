@@ -28,6 +28,9 @@ jobs:
       - name: Test Go packages
         env:
           CGO_ENABLED: '1'
+          # The race build has a separate, cold cgo cache on release tags.
+          # Skip C optimization for tests only. Production builds keep Go's defaults.
+          CGO_CFLAGS: ${{ inputs.race && '-O0 -g0' || '-O2 -g' }}
           SHARD: ${{ matrix.shard }}
         run: |
           case "$SHARD" in

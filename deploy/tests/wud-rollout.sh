@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Run only on a disposable Linux Docker host with the smoke-tested TubePreview image.
 set -euo pipefail
-base=${1:?pass the locally built image}
+base=${1:?pass the locally built image or --pull-only}
+registry_image=registry:2
+python_image=python:3.13-alpine
 root=$(cd "$(dirname "$0")/../.." && pwd)
 fixture=$(mktemp -d)
 app=(docker compose -p tubepreview-drill -f "$fixture/app/compose.yaml")
@@ -26,10 +28,19 @@ services:
       WUD_REGISTRY_CUSTOM_DRILL_TAGCACHETTL: "0"
       WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_FILE: /opt/tubepreview/compose.yaml
       # Use seconds in the isolated fixture. Production still polls every two minutes.
-      WUD_WATCHER_LOCAL_CRON: "*/10 * * * * *"
+      WUD_WATCHER_LOCAL_CRON: "*/2 * * * * *"
       WUD_WATCHER_LOCAL_JITTER: "0"
       WUD_TRIGGER_DOCKERCOMPOSE_LOCAL_ROLLBACKINTERVAL: "1000"
 EOF
+if [[ $base == --pull-only ]]; then
+  trap 'rm -rf -- "$fixture"' EXIT
+  docker pull "$registry_image" & registry_pull=$!
+  docker pull "$python_image" & python_pull=$!
+  "${agent[@]}" pull wud
+  wait "$registry_pull"
+  wait "$python_pull"
+  exit
+fi
 python3 -u - > "$fixture/events" <<'PY' &
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -42,7 +53,7 @@ class Receiver(BaseHTTPRequestHandler):
 HTTPServer(('127.0.0.1', 18182), Receiver).serve_forever()
 PY
 receiver=$!
-registry=$(docker run -d -p 127.0.0.1:15100:5000 registry:2)
+registry=$(docker run -d -p 127.0.0.1:15100:5000 "$registry_image")
 cleanup() {
   result=$?
   if ((result)); then "${agent[@]}" logs --tail 150; cat "$fixture/events"; fi
@@ -56,7 +67,7 @@ trap cleanup EXIT
 publish() {
   local tag=$1 health='wget -qO- http://127.0.0.1:8080/healthz >/dev/null'
   if [[ $tag == v0.1.2 ]]; then health='exit 1'; fi
-  printf 'FROM %s\nLABEL drill.version=%s\nHEALTHCHECK --interval=2s --timeout=2s --retries=2 CMD %s\n' "$base" "$tag" "$health" |
+  printf 'FROM %s\nLABEL drill.version=%s\nHEALTHCHECK --interval=1s --timeout=2s --retries=2 CMD %s\n' "$base" "$tag" "$health" |
     docker build -q -t "$repo:$tag" -
   docker push "$repo:$tag" >/dev/null
 }
@@ -64,7 +75,7 @@ wait_for() {
   local end=$((SECONDS + 160))
   until "$@"; do
     if ((SECONDS >= end)); then echo "Timed out: $*" >&2; return 1; fi
-    sleep 2
+    sleep 0.5
   done
 }
 healthy() {
@@ -81,7 +92,7 @@ enough_polls() { [[ $(polls) -ge $1 ]]; }
 
 publish v0.1.0
 "${app[@]}" up -d --wait
-docker run --rm --user 10001:10001 -v tubepreview-drill_data:/data python:3.13-alpine python -c \
+docker run --rm --user 10001:10001 -v tubepreview-drill_data:/data "$python_image" python -c \
   'import sqlite3,json; db=sqlite3.connect("/data/tubepreview.db"); db.execute("INSERT INTO scans VALUES(?,?,?)",("drill","0",json.dumps({"id":"drill"}))); db.commit()'
 healthy v0.1.0
 "${agent[@]}" up -d

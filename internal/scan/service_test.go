@@ -24,6 +24,7 @@ func (f stubFetcher) Get(ctx context.Context, url, locale string) ([]byte, int, 
 }
 
 func TestCompletedScanPersistsFullSizeCover(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, suffix string
 		attempts     int
@@ -91,6 +92,7 @@ func TestCompletedScanPersistsFullSizeCover(t *testing.T) {
 }
 
 func TestHighestQualityAndCache(t *testing.T) {
+	t.Parallel()
 	db, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -166,6 +168,7 @@ func TestHighestQualityAndCache(t *testing.T) {
 }
 
 func TestQuickSearchPrefersFullSizeForNumberedCards(t *testing.T) {
+	t.Parallel()
 	for _, fullSize := range []bool{false, true} {
 		t.Run(fmt.Sprintf("full-size-available=%t", fullSize), func(t *testing.T) {
 			db, err := store.Open(t.TempDir())
@@ -278,6 +281,7 @@ func TestCancelAndDeduplicateScan(t *testing.T) {
 }
 
 func TestPrioritizeObservedLocaleSources(t *testing.T) {
+	t.Parallel()
 	const id = "dQw4w9WgXcQ"
 	const signed = "https://i.ytimg.com/vi_lc/" + id + "/hq720_ru.jpg?rs=signed"
 	many := make([]string, 101)
@@ -434,6 +438,7 @@ func TestChannelLookupUsesSearchOwnerAfterWatchRedirect(t *testing.T) {
 }
 
 func TestFreshScanCollectsTwoNumberedCovers(t *testing.T) {
+	t.Parallel()
 	db, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -528,6 +533,7 @@ func TestVariantPairRequiresDistinctDecodedCovers(t *testing.T) {
 }
 
 func TestAutomaticScanRechecksKnownLocalizedCovers(t *testing.T) {
+	t.Parallel()
 	db, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

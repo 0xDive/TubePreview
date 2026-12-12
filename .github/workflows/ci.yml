@@ -20,7 +20,7 @@ jobs:
   changes:
     name: Classify pull request changes
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 3
     outputs:
       docs-only: ${{ steps.paths.outputs.docs-only }}
@@ -51,7 +51,7 @@ jobs:
     name: Go, OpenAPI and Vue
     needs: [changes, checks]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 3
     steps:
       - name: Report required status

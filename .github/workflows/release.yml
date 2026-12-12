@@ -60,6 +60,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CACHE_TAG: ${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && 'linux-amd64' || 'rehearsal-linux-amd64' }}
         run: |
+          # Fetch the isolated drill's dependencies while BuildKit compiles the app.
+          bash deploy/tests/wud-rollout.sh --pull-only &
+          pull_pid=$!
           build=(docker build)
           if printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin; then
             cache_ref="ghcr.io/${GITHUB_REPOSITORY,,}-buildcache:$CACHE_TAG"
@@ -76,15 +79,16 @@ jobs:
             --label "org.opencontainers.image.revision=$SOURCE_SHA" \
             --label "org.opencontainers.image.version=$VERSION" \
             --tag "$IMAGE" .
+          wait "$pull_pid" || echo '::warning::The rollout drill will retry missing images'
       - name: Smoke-test production image
         env:
           IMAGE: ${{ steps.version.outputs.image }}
         run: |
           docker run -d --name tubepreview-ci -p 127.0.0.1:18080:8080 "$IMAGE"
           trap 'docker logs tubepreview-ci; docker rm -f tubepreview-ci' EXIT
-          for i in $(seq 1 30); do
+          for i in $(seq 1 120); do
             if curl -fsS http://127.0.0.1:18080/healthz; then break; fi
-            sleep 2
+            sleep 0.5
           done
           curl -fsS http://127.0.0.1:18080/healthz | jq -e '.status == "ok"'
           curl -fsS http://127.0.0.1:18080/api/v1/config | jq -e '.experimental == false'
