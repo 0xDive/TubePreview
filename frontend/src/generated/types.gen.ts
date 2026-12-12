@@ -43,7 +43,7 @@ export type ValidatedVideo = {
 
 export type ScanRequest = {
     /**
-     * YouTube URL или Video ID из 11 символов.
+     * Ссылка на видео YouTube, ID из 11 символов или подписанная ссылка i.ytimg.com на hq720_custom_N.jpg.
      */
     input: string;
     mode?: Mode;

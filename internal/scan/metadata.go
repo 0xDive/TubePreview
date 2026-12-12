@@ -44,17 +44,31 @@ func (s *Service) metadata(ctx context.Context, id, channel string, locales []st
 	add := func(provider, raw, locale, owner string) {
 		pages = append(pages, visit{provider: provider, raw: raw, display: raw, locale: locale, channel: owner})
 	}
-	for _, l := range locales {
-		add("watch-page", youtube.WatchURL(id, l, ""), l, "")
-		add("search-card", youtube.SearchURL(id, l), l, "")
+	// Use the first watch/search responses to choose a query for the remaining
+	// languages. Some IDs are interpreted as words and miss the video entirely.
+	var title string
+	var missing bool
+	addLocales := func(langs []string, query string) {
+		for _, l := range langs {
+			add("watch-page", youtube.WatchURL(id, l, ""), l, "")
+			add("search-card", youtube.SearchURL(query, l), l, "")
+		}
 	}
-	plan(len(pages))
+	first := min(len(locales), 2)
+	addLocales(locales[:first], id)
+	plan(2 * len(locales))
 	channelLocales := locales[:1]
 	if deep {
 		channelLocales = locales
 	}
 	observe := func(r metadataResult) {
 		consume(r)
+		if title == "" && len(r.metadata) > 0 {
+			title = r.metadata[0].Title
+		}
+		if r.page.provider == "search-card" && errors.Is(r.parseErr, youtube.ErrCardMissing) {
+			missing = true
+		}
 		if len(channelLocales) > 0 {
 			if !youtube.ValidChannelID(channel) {
 				for _, m := range r.metadata {
@@ -79,6 +93,16 @@ func (s *Service) metadata(ctx context.Context, id, channel string, locales []st
 	}
 	// Run watch and search independently so a slow first page cannot stall the
 	// other languages. Channel visits follow once a page identifies the owner.
+	if first < len(locales) {
+		current := pages
+		pages = nil
+		s.fetchVisits(ctx, id, current, observe)
+		query := id
+		if missing && title != "" {
+			query = title
+		}
+		addLocales(locales[first:], query)
+	}
 	for len(pages) > 0 && ctx.Err() == nil {
 		current := pages
 		pages = nil
@@ -150,27 +174,4 @@ func (s *Service) visit(ctx context.Context, id string, v visit) metadataResult 
 	}
 	r.probe.ElapsedMS = time.Since(start).Milliseconds()
 	return r
-}
-
-// Count only retained, decoded numbered artwork. Two URLs, or two numbers
-// with identical pixels, still give the gallery a single cover.
-func hasVariantPair(probes []domain.Probe) bool {
-	var firstNumber int
-	var firstPixels string
-	var differentNumber, differentPixels bool
-	for _, p := range probes {
-		if p.Variant == 0 || p.Asset == nil || !p.Asset.IsPreviewSize() {
-			continue
-		}
-		if firstNumber == 0 {
-			firstNumber, firstPixels = p.Variant, p.Asset.PixelSHA256
-			continue
-		}
-		differentNumber = differentNumber || firstNumber != p.Variant
-		differentPixels = differentPixels || firstPixels != p.Asset.PixelSHA256
-		if differentNumber && differentPixels {
-			return true
-		}
-	}
-	return false
 }

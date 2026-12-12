@@ -15,6 +15,8 @@ Paste a YouTube or Shorts link, or enter an 11-character video ID. Open **Suppor
 - **Titles.** The video title appears above the gallery. If YouTube returns titles in several languages, you can compare them below the thumbnails.
 - **Tags.** Select **Copy all** to copy the available keywords as a comma-separated list.
 
+If a variant is missing and you have its signed YouTube image link, paste the complete `https://i.ytimg.com/vi/…/hq720_custom_3.jpg?sqp=…&rs=…` link into the same field. TubePreview checks the image and can recheck it on future extended searches for that video.
+
 Results depend on what YouTube serves. Alternate thumbnails alone do not confirm an A/B test.
 
 ## Quick start

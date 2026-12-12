@@ -86,3 +86,18 @@ func TestSearchCardReportsUploaderForTargetVideo(t *testing.T) {
 		t.Fatalf("metadata %+v, error %v", meta, err)
 	}
 }
+
+func TestSignedCardInputIsRestrictedToYouTubeVariants(t *testing.T) {
+	const id = "NPEm6i4v-jg"
+	const path = "/vi/" + id + "/hq720_custom_3.jpg"
+	const query = "?sqp=abc==&rs=signed"
+	const url = "https://i.ytimg.com" + path + query
+	if got, err := ParseVideoID(url); err != nil || got != id {
+		t.Fatalf("ID %q: %v", got, err)
+	}
+	for _, bad := range []string{"https://other.example" + path + query, "http://i.ytimg.com" + path + query, "https://i.ytimg.com" + path, url + "&other=1", url + "#fragment", "https://i.ytimg.com/vi/" + id + "/hq720.jpg" + query} {
+		if _, err := ParseVideoID(bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}

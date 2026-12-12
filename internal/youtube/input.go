@@ -26,8 +26,25 @@ func Locales() []string {
 
 func ValidID(id string) bool { return videoID.MatchString(id) }
 
+// A copied YouTube card can supply a variant that public pages no longer
+// advertise. Keep this input narrower than the set of URLs trusted from pages.
+var signedCard = regexp.MustCompile(`^https://i\.ytimg\.com/vi/([A-Za-z0-9_-]{11})/hq720_custom_[1-3]\.jpg\?sqp=[A-Za-z0-9_=-]+&rs=[A-Za-z0-9_-]+$`)
+
+func CardInput(input string) (string, Candidate) {
+	input = strings.TrimSpace(input)
+	if len(input) <= 2048 {
+		if match := signedCard.FindStringSubmatch(input); match != nil {
+			return match[1], Candidate{URL: input, Provider: "input-card"}
+		}
+	}
+	return "", Candidate{}
+}
+
 func ParseVideoID(input string) (string, error) {
 	input = strings.TrimSpace(input)
+	if id, _ := CardInput(input); id != "" {
+		return id, nil
+	}
 	if ValidID(input) {
 		return input, nil
 	}

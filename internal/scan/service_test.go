@@ -341,7 +341,7 @@ func TestPrioritizeObservedLocaleSources(t *testing.T) {
 				if p.Provider == "watch-page" {
 					watches = append(watches, p.RequestedLocale)
 				}
-				if p.Provider == "search-card" && strings.Contains(p.URL, "/results?") {
+				if p.Provider == "search-card" && strings.Contains(p.URL, "search_query="+id) {
 					searches = append(searches, p.RequestedLocale)
 				}
 				if p.Provider == "search-card" && p.ObservedLocale == "ru" && p.URL == signed && p.Asset != nil {
@@ -437,7 +437,7 @@ func TestChannelLookupUsesSearchOwnerAfterWatchRedirect(t *testing.T) {
 	}
 }
 
-func TestFreshScanCollectsTwoNumberedCovers(t *testing.T) {
+func TestFreshScanCollectsAllNumberedCovers(t *testing.T) {
 	t.Parallel()
 	db, err := store.Open(t.TempDir())
 	if err != nil {
@@ -446,89 +446,92 @@ func TestFreshScanCollectsTwoNumberedCovers(t *testing.T) {
 	defer db.Close()
 	s := New(db, Config{Experimental: true})
 	defer s.Close()
-	const id = "6C-xmYnZ_Rc"
-	makeImage := func(red uint8) []byte {
+	const id = "NPEm6i4v-jg"
+	const base = "https://i.ytimg.com/vi/" + id + "/"
+	const third = base + "hq720_custom_3.jpg?sqp=CMCa99gG-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLCWJxJxY_qQzeVDEnEVCKLHjr3QHQ"
+	makeImage := func(red uint8, w, h int) []byte {
 		var buf bytes.Buffer
-		img := image.NewNRGBA(image.Rect(0, 0, 1280, 720))
+		img := image.NewNRGBA(image.Rect(0, 0, w, h))
 		img.Set(0, 0, color.NRGBA{R: red, A: 255})
 		if err := png.Encode(&buf, img); err != nil {
 			t.Fatal(err)
 		}
 		return buf.Bytes()
 	}
-	covers := [][]byte{makeImage(0), makeImage(255)}
-	signed := func(n int) string {
-		return fmt.Sprintf("https://i.ytimg.com/vi/%s/hq720_custom_%d.jpg?rs=observed", id, n)
+	covers := map[string][]byte{
+		base + "hq720_custom_1.jpg?rs=first":  makeImage(0, 1280, 720),
+		base + "hq720_custom_2.jpg?rs=second": makeImage(255, 1280, 720),
+		third:                                 makeImage(128, 720, 404),
 	}
-	pageVisits, secondDownloads := 0, 0
-	stale := false
-	pagesUnavailable := false
+	pageVisits, thirdDownloads := 0, 0
+	stale, pagesUnavailable := false, false
 	s.client = stubFetcher(func(_ context.Context, raw, _ string) ([]byte, int, error) {
-		switch {
-		case strings.Contains(raw, "/results?"):
+		if strings.Contains(raw, "/results?") {
 			pageVisits++
 			if pagesUnavailable {
 				return nil, 0, context.DeadlineExceeded
 			}
-			variant := 1
-			if pageVisits == 2 {
-				variant = 2
+			url, w, h := base+"hq720.jpg", 720, 404
+			switch pageVisits {
+			case 1:
+				if !strings.Contains(raw, "search_query="+id) {
+					t.Errorf("first query %s", raw)
+				}
+			case 2:
+				if !strings.Contains(raw, "search_query=Title+%26+More") {
+					t.Errorf("title query %s", raw)
+				}
+				url, w, h = base+"hq720_custom_1.jpg?rs=first", 1280, 720
+			case 3:
+				url, w, h = base+"hq720_custom_2.jpg?rs=second", 1280, 720
+			case 4:
+				url = base + "hq720_custom_3.jpg?rs=expired"
+			case 7:
+				url = third
 			}
-			page := fmt.Sprintf(`var ytInitialData = {"videoRenderer":{"videoId":"%s","title":{"simpleText":"Title %d"},"thumbnail":{"thumbnails":[{"url":"%s","width":1280,"height":720}]}}};`, id, variant, signed(variant))
+			page := fmt.Sprintf(`var ytInitialData = {"videoRenderer":{"videoId":"%s","title":{"simpleText":"Title & More"},"thumbnail":{"thumbnails":[{"url":"%s","width":%d,"height":%d}]}}};`, id, url, w, h)
 			return []byte(page), 200, nil
-		case raw == signed(1):
-			return covers[0], 200, nil
-		case raw == signed(2):
-			secondDownloads++
-			if !stale {
-				return covers[1], 200, nil
+		}
+		if raw == third {
+			thirdDownloads++
+			if stale {
+				return nil, 404, ErrNotFound
 			}
+		}
+		if body, ok := covers[raw]; ok {
+			return body, 200, nil
 		}
 		return nil, 404, ErrNotFound
 	})
-	run := func() domain.Scan {
+	run := func(want int) domain.Scan {
+		t.Helper()
 		started, err := s.Start(domain.Request{Input: id, Locales: []string{"ru"}, Refresh: true})
 		if err != nil {
 			t.Fatal(err)
 		}
 		s.wg.Wait()
 		v, err := s.Get(context.Background(), started.ID, false)
-		if err != nil || v.Attempted != v.Planned {
-			t.Fatalf("invalid scan: %v %+v", err, v)
+		if err != nil || v.Attempted != v.Planned || verifiedVariants(v.Probes) != want || len(domain.Display(v).Covers) != want {
+			t.Fatalf("want %d validated gallery variants, got %v, error %v", want, domain.Display(v).Covers, err)
 		}
 		return v
 	}
-	if v := run(); !hasVariantPair(v.Probes) || pageVisits != 2 || secondDownloads != 1 {
-		t.Fatalf("first scan pages=%d downloads=%d", pageVisits, secondDownloads)
+	run(3)
+	if pageVisits != 7 || thirdDownloads != 1 {
+		t.Fatalf("first scan pages=%d downloads=%d", pageVisits, thirdDownloads)
 	}
-	if v := run(); !hasVariantPair(v.Probes) || pageVisits != 3 || secondDownloads != 2 {
-		t.Fatalf("refresh pages=%d downloads=%d", pageVisits, secondDownloads)
+	v := run(3)
+	if pageVisits != 8 || thirdDownloads != 2 || !slices.ContainsFunc(v.Probes, func(p domain.Probe) bool {
+		return p.Provider == "recent-card" && p.URL == third && p.Asset != nil && p.Asset.Width == 720
+	}) {
+		t.Fatalf("refresh pages=%d downloads=%d", pageVisits, thirdDownloads)
 	}
 	pagesUnavailable = true
-	if v := run(); !hasVariantPair(v.Probes) || pageVisits != 4 || secondDownloads != 3 {
-		t.Fatalf("unavailable cards lost verified pair: pages=%d downloads=%d", pageVisits, secondDownloads)
-	}
-	pagesUnavailable = false
+	run(3)
 	stale = true
-	if v := run(); hasVariantPair(v.Probes) || pageVisits != 9 || secondDownloads != 4 {
-		t.Fatalf("stale hint pages=%d downloads=%d", pageVisits, secondDownloads)
-	}
-}
-
-func TestVariantPairRequiresDistinctDecodedCovers(t *testing.T) {
-	a := &domain.Asset{Width: 1280, Height: 720, PixelSHA256: "a"}
-	b := &domain.Asset{Width: 1280, Height: 720, PixelSHA256: "b"}
-	for _, tt := range []struct {
-		n     int
-		asset *domain.Asset
-		want  bool
-	}{
-		{1, b, false}, {2, nil, false}, {2, a, false}, {2, &domain.Asset{Width: 120, PixelSHA256: "b"}, false}, {2, b, true},
-	} {
-		got := hasVariantPair([]domain.Probe{{Variant: 1, Asset: a}, {Variant: tt.n, Asset: tt.asset}})
-		if got != tt.want {
-			t.Errorf("variant=%d asset=%+v pair=%v", tt.n, tt.asset, got)
-		}
+	run(2)
+	if thirdDownloads != 4 {
+		t.Fatalf("third signature downloaded %d times", thirdDownloads)
 	}
 }
 
@@ -693,5 +696,82 @@ func TestVisitBatchOwnsOrderedDelivery(t *testing.T) {
 	s.fetchVisits(ctx, "dQw4w9WgXcQ", visits, func(r metadataResult) { order = append(order, r.page.raw) })
 	if !slices.Equal(order, []string{"first", "second"}) {
 		t.Fatalf("publish order %v", order)
+	}
+}
+
+func TestSignedCardRefreshesVideoLookup(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := New(db, Config{Experimental: true})
+	defer s.Close()
+	const id = "NPEm6i4v-jg"
+	const card = "https://i.ytimg.com/vi/" + id + "/hq720_custom_3.jpg?sqp=abc==&rs=signed"
+	var main, small bytes.Buffer
+	if err := png.Encode(&main, image.NewRGBA(image.Rect(0, 0, 1280, 720))); err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(&small, image.NewRGBA(image.Rect(0, 0, 720, 404))); err != nil {
+		t.Fatal(err)
+	}
+	downloads := 0
+	s.client = stubFetcher(func(_ context.Context, raw, _ string) ([]byte, int, error) {
+		switch raw {
+		case "https://i.ytimg.com/vi/" + id + "/maxresdefault.jpg":
+			return main.Bytes(), 200, nil
+		case card:
+			downloads++
+			return small.Bytes(), 200, nil
+		}
+		return nil, 404, ErrNotFound
+	})
+	run := func(input string) domain.Scan {
+		t.Helper()
+		start, err := s.Start(domain.Request{Input: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.wg.Wait()
+		v, err := s.Get(t.Context(), start.ID, false)
+		if err != nil || v.VideoID != id {
+			t.Fatalf("scan %s: %v", input, err)
+		}
+		return v
+	}
+	old := run(id)
+	if v := run(card); len(domain.Display(v).Covers) != 2 || downloads != 1 {
+		t.Fatalf("card lost: %+v", v.Probes)
+	}
+	if v := run(id); v.ID == old.ID || len(domain.Display(v).Covers) != 2 || downloads != 2 {
+		t.Fatalf("stale video result: %+v", v.Probes)
+	}
+}
+
+func TestTitleSearchRequiresExactVideoAfterIDMiss(t *testing.T) {
+	const id = "NPEm6i4v-jg"
+	s := New(nil, Config{})
+	defer s.Close()
+	s.client = stubFetcher(func(_ context.Context, raw, lang string) ([]byte, int, error) {
+		if strings.Contains(raw, "/watch?") {
+			return []byte(`var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"NPEm6i4v-jg","title":"A & B"}};`), 200, nil
+		}
+		if lang != "es" {
+			return []byte(`var ytInitialData = {};`), 200, nil
+		}
+		if !strings.Contains(raw, "search_query=A+%26+B") {
+			t.Errorf("query %s", raw)
+		}
+		return []byte(`var ytInitialData = [{"videoId":"dQw4w9WgXcQ","thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/NPEm6i4v-jg/hq720_custom_1.jpg?rs=wrong"}]}},{"videoId":"NPEm6i4v-jg","thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/NPEm6i4v-jg/hq720_custom_3.jpg?rs=correct","width":720,"height":404}]}}];`), 200, nil
+	})
+	var images []string
+	s.metadata(t.Context(), id, "", []string{"ru", "en", "es"}, false, func(int) {}, func(r metadataResult) {
+		for _, c := range r.images {
+			images = append(images, c.URL)
+		}
+	})
+	if len(images) != 1 || !strings.HasSuffix(images[0], "rs=correct") {
+		t.Fatalf("images %v", images)
 	}
 }

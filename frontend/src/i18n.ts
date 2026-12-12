@@ -18,11 +18,15 @@ export function languageName(code: string) {
 
 export function coverCaption(group: Group) {
   const labels = group.labels
-  if (labels.some(label => label.kind === 'default')) return t('Основная обложка')
+  const main = labels.some(label => label.kind === 'default') ? t('Основная обложка') : ''
   const locales = new Set(labels.flatMap(label => label.locale ? [label.locale] : []))
   const language = locales.size === 1 ? languageName([...locales][0]) : ''
-  const variant = labels.find(label => label.variant)?.variant
-  if (variant) return [language, t('Вариант') + ' ' + variant].filter(Boolean).join(', ')
+  const variants = new Set(labels.flatMap(label => label.variant ? [label.variant] : []))
+  if (variants.size) {
+    const names = [...variants].sort((a, b) => a - b).map(n => t('Вариант') + ' ' + n)
+    return [main, language, ...names].filter(Boolean).join(', ')
+  }
+  if (main) return main
   if (language) return language
   if (locales.size > 1) return t('Языковая версия')
   return labels.some(label => label.kind === 'generated_frame') ? t('Кадр из видео') : t('Основная обложка')
