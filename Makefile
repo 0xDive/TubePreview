@@ -3,7 +3,7 @@ RACE ?= true
 GO_TEST_PACKAGES ?= ./...
 PYTHON ?= python3
 
-.PHONY: dev-backend dev-frontend verify build format generate-api check-go check-api check-frontend deploy-check
+.PHONY: dev-backend dev-frontend verify build format generate-api check-go check-api check-api-uv check-frontend deploy-check
 dev-backend:
 	go run ./cmd/server
 dev-frontend:
@@ -27,6 +27,9 @@ endif
 check-api:
 	"$(PYTHON)" -m openapi_spec_validator api/openapi/openapi.yaml
 	"$(PYTHON)" scripts/check-openapi.py
+
+check-api-uv:
+	uv run --no-project --no-build --with-requirements scripts/openapi-requirements.txt $(MAKE) check-api
 
 check-frontend:
 	cd frontend && bun install --frozen-lockfile && bun run --bun generate:api
