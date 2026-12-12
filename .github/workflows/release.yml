@@ -41,10 +41,11 @@ jobs:
             core)
               scan_package=$(go list ./internal/scan)
               packages=$(go list ./... | grep -Fxv "$scan_package" | paste -sd ' ' -)
-              make check-go GO_TEST_PACKAGES="$packages"
+              make -k -j2 --output-sync=target check-go GO_TEST_PACKAGES="$packages"
               ;;
             scan) go test -race ./internal/scan ;;
-            frontend) make check-frontend ;;
+            # The image job already builds the production bundle and smoke-tests it.
+            frontend) make check-frontend-source ;;
             contracts) make -k -j2 check-api-uv deploy-check ;;
             *) echo "Unknown check suite: $SUITE" >&2; exit 1 ;;
           esac
