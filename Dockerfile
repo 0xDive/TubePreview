@@ -16,6 +16,9 @@ RUN apk add --no-cache build-base
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+# Keep the expensive SQLite compilation in a layer the registry cache can
+# restore even when application sources change. Match the final build flags.
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" github.com/mattn/go-sqlite3 net/http
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY api/ ./api/
@@ -25,8 +28,9 @@ FROM alpine:3.25
 RUN apk add --no-cache ca-certificates && \
     addgroup -S -g 10001 tubepreview && adduser -S -D -H -u 10001 -G tubepreview tubepreview && \
     mkdir -p /app/web /data && chown -R 10001:10001 /app /data
-COPY --from=backend /out/tubepreview /usr/local/bin/tubepreview
-COPY --from=frontend --chown=10001:10001 /src/frontend/dist/ /app/web/
+# A backend edit should not force BuildKit to unpack the frontend builder (or vice versa).
+COPY --link --from=backend /out/tubepreview /usr/local/bin/tubepreview
+COPY --link --from=frontend --chown=10001:10001 /src/frontend/dist/ /app/web/
 USER 10001:10001
 ENV TUBEPREVIEW_ADDR=0.0.0.0:8080 TUBEPREVIEW_DATA_DIR=/data TUBEPREVIEW_WEB_DIR=/app/web
 EXPOSE 8080

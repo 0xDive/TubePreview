@@ -17,51 +17,37 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
-    name: Classify pull request changes
-    if: github.event_name == 'pull_request'
+  verify:
+    # Keep one required status even when a docs-only PR skips the expensive steps.
+    name: Go, OpenAPI and Vue
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs:
-      docs-only: ${{ steps.paths.outputs.docs-only }}
+    timeout-minutes: 12
     steps:
       - id: paths
         name: Check changed paths
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          FILE_COUNT: ${{ github.event.pull_request.changed_files }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           docs_only=false
           # Keep the required status and run checks if the file list is incomplete.
           if files=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100") &&
-            jq -e 'add as $files | ($files | length) > 0 and ($files | length) < 3000 and
+            jq -e --argjson count "$FILE_COUNT" 'add as $files | $count > 0 and ($files | length) == $count and ($files | length) < 3000 and
                    all($files[]; [.filename, (.previous_filename // .filename)] |
                        all(. == "README.md" or startswith("docs/")))' <<< "$files" >/dev/null; then
             docs_only=true
           fi
           echo "docs-only=$docs_only" >> "$GITHUB_OUTPUT"
-
-  checks:
-    needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs-only != 'true') }}
-    uses: ./.github/workflows/checks.yml
-
-  verify:
-    # Preserve the existing required status on code and documentation-only PRs.
-    name: Go, OpenAPI and Vue
-    needs: [changes, checks]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - name: Report required status
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.paths.outputs.docs-only != 'true'
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        if: steps.paths.outputs.docs-only != 'true'
+      - name: Run Go, Vue, OpenAPI and deployment checks in parallel
+        if: steps.paths.outputs.docs-only != 'true'
         env:
-          DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          CHECKS_RESULT: ${{ needs.checks.result }}
-        run: |
-          if [[ "$DOCS_ONLY" == true && "$CHANGES_RESULT" == success && "$CHECKS_RESULT" == skipped ]]; then
-            echo "Documentation-only change."
-          else
-            test "$CHECKS_RESULT" = success
-          fi
+          CGO_ENABLED: '1'
+        run: make -k -j4 --output-sync=target RACE=false check-go check-frontend check-api-uv deploy-check
